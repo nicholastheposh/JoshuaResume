@@ -1,0 +1,85 @@
+FRISBEE FIGHT - COMPACT CONVERSATION SUMMARY
+
+Original request
+- Build a Godot 4 keyboard-first flying Frisbee combat game inspired by EXO One.
+- Use weighty momentum flight, mouse aiming, strafing glides, diving, wall grinding, updrafts, and real curved surfaces.
+- Include a Height Bar split into stamina and health.
+- Include spells, counters, fire/updraft, melee, an introductory train stage, and a procedural Last Exile-inspired world.
+
+Main implementation stages
+- Created a nested FrisbeeFight Godot 4.8 project.
+- Built a CharacterBody3D flight controller and aerodynamic flight dynamics.
+- Added a train stage with a coaster-sized starting Frisbee.
+- Built a large Gilded Canyon and curved tiered walls.
+- Added AI raiders, spells, missiles, scattershot, weather, fire, healing/updraft effects, and melee.
+- Added wall grinding, sparks, synthesized grind audio, impact frames, and post-process effects.
+- Added a chase camera, lens distortion, speed effects, and HUD.
+- Added a Height Bar, reserve recovery, and dual-purpose stamina/health behavior.
+- Added close-range duels in a tornado arena at fixed ring distance.
+- Added duel dodge movement, WASD bullet hell, link-sphere missiles, and slow-motion melee.
+- Added Z/X horizontal and vertical guard choices.
+- Added bigger hammer and whip reach/effects.
+- Added live F1 tuning sliders and save/load support.
+- Added a pause menu and a help HUD.
+
+Latest request: Boost redesign
+- Separate Shift boost from the Height Bar.
+- Add a dedicated boost bar.
+- Earn boost by:
+  - Wall grinding.
+  - Hitting opponents.
+  - Defeating opponents.
+- Make Shift drain the boost bar.
+- Add a separate top-speed/momentum bar.
+- Holding W's top speed fades after no recent grind.
+- Fade toward 30%, then stop.
+- Warn the player at 30%.
+- Target behavior: at least one grind roughly every 30 seconds.
+- Grinding restores both top speed and the boost bar.
+- Keep Height Bar climbing, rise, health, and reserve recovery separate.
+
+Latest implementation state
+- Separate boost_energy resource exists, starts at about 35%, and Shift drains it.
+- Momentum/top speed exists and starts near 130 m/s for full W thrust.
+- It decays toward a 30% floor and warns with "TOP SPEED FADING - GRIND A WALL!".
+- Wall riding earns boost and restores top speed.
+- Hits and kills earn boost/momentum.
+- Shift duel breakout consumes boost bar.
+- Boost, momentum, dodge, tuning, and duel numbers are live-slider friendly.
+- The Tuning panel includes separate sliders for boost gain and decay.
+- HUD shows separate TOP SPD and BOOST bars.
+
+Most important pending redesign
+- Remove the current RMB eye-shield mechanic.
+- Make RMB:
+  - Lock onto a nearby enemy.
+  - Display a target bracket/lock state.
+  - Activate or confirm a close-range duel.
+- Keep missile lock and duel activation close and readable.
+- Replace shield markers with target-lock and duel-range indicators.
+- Move scatter shot to an explicit duel-only control.
+
+Other pending work
+- Update README controls and resource descriptions.
+- Re-tune from human playtest data.
+- Verify long wall-riding loops and every 30-second momentum rhythm.
+- Improve canyon readability and remove remaining visual roughness.
+- Improve AI behavior and combat variety.
+- Improve first-level train-to-canyon transition.
+- Make lock-on simpler and more reliable.
+- Polish title/menu/save flow.
+- Replace placeholder generated assets only after feel is locked.
+
+Validation
+- Full system suite passed once with 127 checks and 0 failures.
+- The suite should be rerun after any input, resource, or duel change.
+- The canyon and HUD have had generated frame renders.
+- No sustained human playtest has yet confirmed feel.
+
+Design priorities
+1. Speed route and wall riding are the dopamine core.
+2. Movement feel must stay weighty rather than arcade-flat.
+3. Boost must require earned skill and sustain.
+4. Combat must be readable before more mechanics are added.
+5. Lock-on and duels must be simple enough for fast close-range play.
+6. Tuning comes before final art.

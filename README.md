@@ -82,3 +82,15 @@ output to `dist`; a local build outside Cloudflare normally uses `.output/public
 instead. This generates the resume at `/` and copies the Shot by Shabes site to
 `/shot-by-shabes/` with its scripts and images. Publish through the hosting
 provider; building locally does not deploy the site.
+
+### Disc Raider
+
+The site serves the self-contained game bundle from
+`public/games/disc-raider/Play.html`, so no local drive or game build is needed
+on the hosting provider. After changing the game, run `npm run build` in
+`FrisbeeFightv2` and copy the resulting `Play.html` to that public directory.
+Commit the updated public bundle with the site changes. The game page uses Nuxt's
+configured base URL, including when generating for a GitHub Pages project path
+(set `NUXT_APP_BASE_URL` to that path, such as `/repository-name/`, at build
+time). Use `npm run generate` for static hosting.
+The included `.nojekyll` file allows GitHub Pages to serve Nuxt's `_nuxt` assets.

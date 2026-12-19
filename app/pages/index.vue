@@ -174,6 +174,14 @@ onUnmounted(() => {
         </div>
 
         <div class="mt-10 grid gap-6 lg:grid-cols-3">
+          <NuxtLink to="/games/disc-raider"
+            class="block rounded-[2rem] border border-pink-400/40 bg-slate-900/85 p-8 shadow-2xl shadow-pink-500/10 transition duration-500 hover:-translate-y-1 hover:border-pink-300 hover:shadow-pink-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pink-300">
+            <p class="text-xs font-semibold uppercase tracking-[0.25em] text-pink-300">Browser game</p>
+            <h3 class="mt-3 text-2xl font-semibold text-white">Disc Raider</h3>
+            <p class="mt-4 text-slate-300">Take flight through a cinematic arcade adventure, with aerial combat and high-speed action.</p>
+            <span class="mt-6 inline-block font-semibold text-pink-300">Play Disc Raider &rarr;</span>
+          </NuxtLink>
+
           <a href="/shot-by-shabes/"
             class="block rounded-[2rem] border border-yellow-400 bg-black p-9 shadow-[0_0_30px_rgba(245,197,24,0.5)] transition duration-500 hover:-translate-y-1 hover:shadow-[0_0_45px_rgba(245,197,24,0.75)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-yellow-400 lg:scale-105">
             <h3 class="text-2xl font-semibold text-white">Shot by Shabes</h3>

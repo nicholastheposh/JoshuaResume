@@ -1,0 +1,69 @@
+﻿<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>Disc Raider • Gilded Canyon</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#122328;color:#fff1cf;font: bold 14px system-ui;overflow:hidden}canvas,section{position:absolute;inset:0}section{background:linear-gradient(90deg,#08191cf5,#102329df 33%,transparent 78%);display:flex;flex-direction:column;justify-content:center;padding:6vw;align-items:start}small{letter-spacing:.25em;color:#ffc477;font: bold 13px monospace;letter-spacing:.2em}h1{font:italic 1000 clamp(44px,7vw,120px)/.86 system-ui;letter-spacing:-.065em;margin:3vh 0}em{color:#ffb653}p{line-height:1.7;color:#c8d5cb;margin:1vh 0 3vh}button{background:#142a2eef;color:inherit;border:1px solid #dfba7866;border-left:4px solid #f8b354;display:flex;align-items:center;gap:16px;width:min(450px,90vw);padding:14px;margin:4px 0;font:bold 15px system-ui;cursor:pointer}button:hover,button:focus-visible{background:#f9ba60;color:#122328}b{font:16px monospace}span{margin-left:auto;font:13px system-ui}footer{margin-top:3vh;font:12px monospace;color:#c4cec5}section[hidden]{display:none}
+@media(max-height:670px){section{padding:3vh 5vw;overflow-y:auto;justify-content:safe center}h1{font-size:9vh;margin:2vh 0}button{padding:1.5vh 12px;margin:3px 0}p{margin:1vh 0}footer{margin-top:1vh}}
+.hud-picker{overflow:auto;justify-content:safe center;padding:3vh 5vw;background:#0b1923ed}.hud-picker h1{font-size:clamp(30px,5vw,65px);margin:1vh 0}.hud-picker button{flex-shrink:0;width:min(660px,92vw);padding:7px 12px;min-height:42px}.hud-picker button canvas{position:static;width:auto;height:clamp(68px,16vh,110px);max-width:48vw;object-fit:contain;margin-left:auto;border:1px solid #a4bddd}.hud-picker p{margin:6px 0}
+#lab{position:fixed;right:14px;top:14px;width:min(565px,calc(100vw - 28px));height:min(740px,calc(100dvh - 28px));display:flex;flex-direction:column;background:#0d2027f7;border:1px solid #638084;border-top:3px solid #ffbf69;box-shadow:0 16px 48px #00111888;z-index:5;overflow:hidden;color:#f6f3e6;padding:14px 16px 10px;border-radius:6px;--edge:#385156;--aqua:#75e8d6;--gold:#ffbf69;color-scheme:dark}
+#lab[hidden]{display:none}
+#lab header,#lab nav,#lab .actions,#lab .bottom{display:flex;align-items:center;gap:6px}
+#lab header{justify-content:space-between}
+#lab small,#lab output{font:600 11px monospace;letter-spacing:.12em;color:var(--gold)}
+#lab h2{font-size:25px;letter-spacing:-.035em;margin:-5px 0 12px}
+#lab button{padding:7px 10px;display:block;width:auto;border:1px solid var(--edge);border-radius:4px;color:#c5d8d9;font:600 12px system-ui;margin:0;cursor:pointer;background:#193138}
+#lab button:hover,#lab button:focus-visible{background:#2b454c;color:white}
+#lab button.chosen{color:var(--aqua);border-color:#508981;background:#1e403f}
+#lab button:disabled{cursor:default}
+#lab nav button{flex:1;padding:9px;font-size:13px}
+#lab nav button.chosen{background:var(--gold);color:#18262a;border-color:var(--gold)}
+#lab main{display:grid;grid-template-columns:36% 1fr;gap:15px;margin:14px 0 8px;min-height:0;flex:1}
+#lab .left,#lab .sheet{min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#547577 transparent;overscroll-behavior:contain;padding-right:5px}
+#lab .stage{position:relative;background:radial-gradient(ellipse,#344e55,#10262c);isolation:isolate;margin-bottom:10px;border-radius:5px;overflow:hidden}
+#lab .stage:before{content:'';position:absolute;inset:0;background:linear-gradient(#d5fffd0b 1px,transparent 1px),linear-gradient(90deg,#d5fffd0b 1px,transparent 1px);background-size:20px 20px}
+#lab canvas{position:relative;display:block;width:100%;height:auto}
+#lab .list button{display:block;text-align:left;width:100%;margin:3px 0;border-color:transparent;background:transparent}
+#lab .list .chosen{color:var(--aqua);background:#224348;border-left:3px solid var(--aqua)}
+#lab strong{font-size:18px;display:block;margin-bottom:7px;color:#ffe5c2}
+#lab select,#lab input:not([type=range]){background:#0a1b20;color:#edfbfa;border:1px solid var(--edge);border-radius:4px;padding:5px;font:13px monospace;min-width:0;width:100%}
+#lab .profile :is(select,input){margin:0 0 6px}
+#lab .profile{padding:2px 0 9px}
+#lab .stat{display:grid;grid-template-columns:1fr 71px;align-items:center;gap:1px 7px;border-top:1px solid var(--edge);padding:6px 0;font:500 12px system-ui;color:#cfe1e1}
+#lab input[type=range]{grid-column:1/3;cursor:pointer;width:100%;margin:0;height:17px;appearance:none;background:linear-gradient(to right,var(--aqua) var(--fill),#375159 var(--fill)) center / 100% 4px no-repeat;accent-color:var(--aqua)}
+#lab input[type=range]::-webkit-slider-thumb{appearance:none;border-radius:50%;background:#b5fff2;width:12px;height:12px}
+#lab .bottom{border-top:1px solid var(--edge);padding-top:10px}
+#lab output{color:#a0c1c2;letter-spacing:0;margin-right:auto}
+@media(max-width:500px){#lab{padding:10px}#lab main{gap:6px}#lab button{font-size:11px;padding:6px}#lab .actions{flex-wrap:wrap}#lab h2{font-size:19px;margin:3px 0 6px}}
+#lab .presets{position:absolute;inset:0;padding:20px;background:#0c2229;overflow:auto}
+#lab .presets .actions{margin:10px 0 20px;flex-wrap:wrap}
+#lab .summary{white-space:pre-line;font:12px/1.65 monospace;color:#92e6da;padding:10px;background:#071a20}
+#lab .bottom{flex-wrap:wrap}
+#soundStudio{position:fixed;z-index:10;inset:5vh auto auto 50%;transform:translateX(-50%);width:min(620px,94vw);max-height:90vh;overflow:auto;background:#10272e;color:#e6f5ee;border:1px solid #81acae;padding:20px;box-shadow:0 10px 50px #000a}
+#soundStudio .clips>div{display:grid;grid-template-columns:90px 100px 85px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #385156}
+#soundStudio button{width:auto;padding:6px}#soundStudio input{width:100%}
+#soundStudio .clips>div:not(.sound-panel){grid-template-columns:72px 85px 65px 1fr 75px}
+#soundStudio .sound-panel[hidden]{display:none}
+#soundStudio .sound-panel{display:flex;flex-wrap:wrap;gap:12px;padding:14px;background:#18363d}
+#soundStudio .sound-panel>strong{width:100%}
+#soundStudio .sound-control{display:flex;flex-direction:column;align-items:center;gap:4px;font:12px monospace}
+#soundStudio .dial{width:42px;height:42px;border-radius:50%;background:linear-gradient(145deg,#45636b,#102329);border:2px solid #77a7aa;position:relative;cursor:ns-resize;touch-action:none}
+#soundStudio .dial i{position:absolute;inset:4px;transform:rotate(var(--angle));pointer-events:none}
+#soundStudio .dial i:before{content:'';position:absolute;width:3px;height:12px;background:#91ffdf;left:50%;top:0;border-radius:3px}
+#soundStudio .dial input{display:none}
+#soundStudio .global-sound{display:flex;align-items:center;gap:24px;padding:12px 16px;margin:12px 0;background:#18363d;border:1px solid #385156}
+#soundStudio .global-sound .sound-control{min-width:100px}
+#soundStudio .global-sound output{color:#91ffdf}
+#soundStudio .music-mute{display:flex;align-items:center;gap:8px;cursor:pointer}
+#soundStudio .music-mute input{width:18px;height:18px;accent-color:#91ffdf}
+.flight-options{width:min(460px,89vw);background:#0b2028eb;padding:6px 16px;margin:0 0 12px;border-top:2px solid #ffbf63}
+.flight-options label{display:grid;grid-template-columns:1.45fr 1fr 46px;align-items:center;gap:9px;padding:clamp(4px,1.1vh,11px) 0;border-bottom:1px solid #ffffff20;font-size:13px}
+.flight-options input{accent-color:#73e9da;width:100%;min-width:0;cursor:pointer}
+.flight-options input[type=checkbox]{justify-self:end;width:19px;height:19px}
+.flight-options output{color:#ffca81;text-align:right;font:600 13px monospace}
+section:has(.flight-options){overflow:auto;justify-content:safe center;padding-block:3vh}
+section:has(.flight-options) h1{font-size:clamp(36px,7vh,76px)}
+.practice-menu{overflow-y:auto;justify-content:safe center;padding:12px 5vw;scrollbar-width:thin}
+.practice-menu h1{font-size:clamp(38px,7vh,65px);margin:7px 0}
+.practice-menu p{margin:3px 0 8px;line-height:1.3}
+.practice-menu button{padding:6px 10px;margin:2px 0;min-height:32px}
+.practice-menu footer{margin-top:7px}
+</style><section></section><script type=module src="/game.js"></script>
+

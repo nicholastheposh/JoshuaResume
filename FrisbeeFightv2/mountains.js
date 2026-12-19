@@ -1,0 +1,220 @@
+import {fitPlates} from './plating.js'
+import {tune} from './tuning.js'
+import {snowfall} from './weather.js'
+import {summit} from './summit.js'
+import {summits as mountainsData,elevation,slope,grade} from './range.js'
+import {makeYeti,perch,animateYeti} from './yeti.js'
+import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+const V=T.Vector3
+const snow=0xedfaff
+// Jagged ridgelines with a broken snowline on each facet.
+function peak(seed){
+ const pos=[],colors=[]
+ function face(a,b,c,tint){
+ const col=new T.Color(tint)
+ for(const v of [a,b,c]){pos.push(...v);colors.push(...col.toArray())}
+ }
+ function pt(i,j){
+ const a=i%40*Math.PI/20,h=j/12
+ const r=(1-h)**.79*(1+.14*Math.cos(5*a+seed)+.08*Math.cos(9*a-h*3)+.045*Math.sin(17*a))
+ const noise=.046*Math.sin(a*7+seed+j*.8)+.025*Math.cos(13*a-j)
+ return [r*Math.cos(a)+h*.08,h+noise*(1-h)-(j===0?.95:0),r*Math.sin(a)]
+ }
+ for(let i=0;i<40;i++)for(let j=0;j<12;j++){
+ const a=pt(i,j),b=pt(i+1,j),c=pt(i+1,j+1),d=pt(i,j+1)
+ const line=6.6+1.1*Math.cos(i*3+seed)
+ const stone=[0x4d6078,0x56687e,0x64768b][Math.floor(j*.7+.45*Math.cos(i))%3]||0x52677d
+ face(a,d,b,j>line?snow:stone)
+ if(j!==11)face(b,d,c,j+.65>line?0xdceffa:stone)
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals()
+ return g
+}
+export function mountains(root,sky,ships){
+ const zone=new T.Group(),preview=new T.Group()
+ root.add(zone);sky.add(preview)
+ const gate=summit(zone),yeti=[],wings=[],drones=[]
+ const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+ const summits=Array.from({length:5},(_,i)=>peak(i))
+ for(let i=-3;i<=3;i++){
+ const m=new T.Mesh(summits[i+3<5?i+3:1],mat)
+ m.position.set(i*159,-145,-920+Math.abs(i)*18);m.scale.set(234,332+78*Math.cos(i*3),205)
+ preview.add(m)
+ }
+ const fur=new T.MeshStandardMaterial({color:snow,flatShading:true}),dark=new T.MeshStandardMaterial({color:0x19334a})
+ const hot=new T.MeshBasicMaterial({color:0xff5928,toneMapped:false})
+ const lump=new T.IcosahedronGeometry(1,1)
+ function body(parent,x,y,z,w,h,d,m){
+ const obj=new T.Mesh(lump,m);obj.position.set(x,y,z);obj.scale.set(w,h,d);parent.add(obj);return obj
+ }
+ const birdGeo=new T.ConeGeometry(1,1,3)
+ for(let i=0;i<20;i++)yeti.push(makeYeti(zone,i))
+ const birds=new T.InstancedMesh(birdGeo,dark,120)
+ birds.frustumCulled=false;zone.add(birds)
+ const tmp=new T.Object3D()
+ const flakeGeo=new T.BufferGeometry(),xyz=new T.BufferAttribute(new Float32Array(7200),3)
+ flakeGeo.setAttribute('position',xyz)
+ const mapCanvas=document.createElement('canvas')
+ mapCanvas.width=mapCanvas.height=32
+ const ctx=mapCanvas.getContext('2d'),gradient=ctx.createRadialGradient(16,16,0,16,16,16)
+ gradient.addColorStop(0,'white');gradient.addColorStop(.55,'#ffffffda');gradient.addColorStop(1,'#ffffff00')
+ ctx.fillStyle=gradient;ctx.fillRect(0,0,32,32)
+ const map=new T.CanvasTexture(mapCanvas)
+ const flakes=new T.Points(flakeGeo,new T.PointsMaterial({map,color:0xf4ffff,size:.21,transparent:true,opacity:.9,depthWrite:false}))
+ flakes.frustumCulled=false;zone.add(flakes)
+ const blizzardGeo=new T.BufferGeometry()
+ const cloudPos=new T.BufferAttribute(new Float32Array(12000),3)
+ blizzardGeo.setAttribute('position',cloudPos)
+ const blizzard=new T.Points(blizzardGeo,new T.PointsMaterial({map,color:0xffffff,size:1.85,transparent:true,opacity:.77,depthWrite:false}))
+ blizzard.frustumCulled=false;zone.add(blizzard)
+ const drone=new T.Group()
+ body(drone,0,0,0,1.25,.32,1.25,dark)
+ body(drone,0,.25,0,.62,.25,.62,hot)
+ drone.add(new T.Mesh(new T.TorusGeometry(1.23,.12,6,24).rotateX(Math.PI/2),hot))
+ for(let i=0;i<12;i++){
+ const model=drone.clone();zone.add(model)
+ drones.push({model,position:model.position,hp:0})
+ }
+ for(const r of ships.raiders){
+ const kit=new T.Group();r.group.add(kit);r.kit=kit
+ const plate=new T.MeshStandardMaterial({color:0x385370,metalness:.54,roughness:.37})
+ for(let i=-5;i<=5;i++){
+ const z=i*3.27,rad=8.15*Math.sqrt(1-z*z/361)
+ const m=new T.Mesh(new T.CylinderGeometry(rad,rad,3.05,24,1,true).rotateX(Math.PI/2),plate)
+ m.position.z=z;m.userData.band=i+5;kit.add(m)
+ }
+ const brass=new T.MeshStandardMaterial({color:0xe8ad56,metalness:.5})
+ for(const s of [-1,1]){
+ const cap=new T.Mesh(new T.SphereGeometry(1,24,12).scale(5,5,3),plate)
+ cap.position.z=s*16.9;cap.userData.band=s<0?0:10;kit.add(cap)
+ for(const z of [13,16,18]){
+ const band=new T.Mesh(new T.TorusGeometry(z===13?6.2:4.8,.26,6,24),brass)
+ band.position.z=s*z;kit.add(band)
+ }
+ const shield=new T.Mesh(new T.BoxGeometry(.65,4.4,21),plate)
+ shield.position.set(s*3.15,-19,0);kit.add(shield)
+ for(let i=-4;i<=4;i++){
+ const trim=new T.Mesh(new T.BoxGeometry(.24,3.5,.26),brass)
+ trim.position.set(s*3.54,-19,i*2.3);kit.add(trim)
+ }
+ }
+ for(const x of [-3,3])for(const z of [-9,0,9]){
+ const rope=new T.Mesh(new T.CylinderGeometry(.14,.14,10,6),new T.MeshBasicMaterial({color:0xffbe44}))
+ rope.position.set(x,-11,z);kit.add(rope)
+ }
+ }
+ const skyline=new T.MeshBasicMaterial({color:0x91b4cf,fog:false,toneMapped:false})
+ const cityParts=[]
+ ships.city.traverse(m=>{if(m.isMesh)cityParts.push([m,m.material])})
+ const mist=new T.Group();zone.add(mist)
+ const vapor=new T.SpriteMaterial({map,color:0xc6e0f8,transparent:true,opacity:.125,depthWrite:false})
+ for(let j=0;j<75;j++)for(let i=-6;i<=6;i++){
+ const cloud=new T.Sprite(vapor)
+ cloud.position.set(i*158+70*Math.cos(j*3.41+i),grade(j*102)+19+10*Math.sin(i*23+j),-j*102+48*Math.cos(i*21))
+ cloud.scale.set(330,38+17*Math.sin(j+i),1)
+ mist.add(cloud)
+ }
+ function setup(on){
+ gate.reset()
+ zone.visible=on;preview.visible=!on;ships.flock.visible=!on
+ ships.city.position.set(on?-94:-158,on?181:397,on?-863:-1690)
+ for(const [part,material] of cityParts)part.material=on?material:skyline
+ for(const r of ships.raiders){
+ r.slot=ships.raiders.indexOf(r);fitPlates(r.kit,r.slot);r.kit.visible=on;r.group.scale.setScalar(on?1.55:1)
+ const pivot=r.group.children[1]
+ pivot.children[0].geometry=on?r.group.userData.heavy:r.group.userData.normal
+ pivot.position.y=on?-19:-12
+ r.hp=r.max=on?tune.armored.hp:tune.pirate.hp;r.launched=false
+ if(on)r.position.copy(r.origin)
+ }
+ for(const d of drones){d.hp=0;d.model.visible=false}
+ if(!on){for(const a of yeti){a.hp=0;a.model.visible=false}return}
+ wings.length=0
+ const rare=[1+Math.floor(Math.random()*8),9+Math.floor(Math.random()*9)]
+ mountainsData.forEach((o,i)=>{
+ wings.push(new V(o.x,o.h+8,-o.d))
+ perch(yeti[i],o,rare.includes(i))
+ })
+ const trees=[],banks=[]
+ let seed=92837
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ for(let i=0;i<870;i++){
+ const x0=rand()*1920-960,d0=rand()*7340
+ for(let j=0;j<10;j++){
+ const x=x0+rand()*76-38,z=d0+rand()*76-38,y=elevation(x,z)
+ if(y>940||y-grade(z)>68||slope(x,z).y<.964||Math.abs(x)<30)continue
+ const scale=.65+1.32*rand()
+ for(let n=0;n<3;n++){
+ trees.push(new T.ConeGeometry((4-n)*scale,10*scale,6).translate(x,y+(4+n*3)*scale,-z))
+ if(y>781)banks.push(new T.ConeGeometry((3.65-n)*scale,9*scale,6).translate(x,y+(5+n*3)*scale,-z))
+ }
+ }
+ }
+ if(zone.pines){zone.remove(zone.pines);zone.pines.geometry.dispose();zone.pines.material.dispose()}
+ zone.pines=new T.Mesh(mergeGeometries(trees),new T.MeshLambertMaterial({color:0x224854}))
+ zone.add(zone.pines)
+ if(zone.banks){zone.remove(zone.banks);zone.banks.geometry.dispose();zone.banks.material.dispose()}
+ zone.banks=new T.Mesh(mergeGeometries(banks),new T.MeshLambertMaterial({color:0xddefff}))
+ zone.add(zone.banks)
+ }
+ setup(false)
+ function tick(p,air,dt,t,shoot,cut,hit,grab){
+ const d=-p.z
+ air.snow=snowfall(p.y,d,t,air.weather.storm)
+ gate.tick(p,air,dt,t,shoot,hit,grab)
+ for(const r of ships.raiders){
+ if(!r.hp)continue
+ const dist=r.position.distanceTo(p)
+ const local=p.clone().sub(r.position).applyQuaternion(r.group.quaternion.clone().invert())
+ if(dist<32&&Math.abs(local.x)<6.4&&Math.abs(local.z)<16&&p.y<r.position.y-12&&p.y>r.position.y-23){
+ r.kit.visible=false;cut(r);continue
+ }
+ if(!r.launched&&dist<195){
+ r.launched=true
+ for(let i=-1;i<=1;i++){
+ const b=drones.find(b=>!b.hp);if(!b)break
+ b.hp=b.max=tune.drone.hp;b.model.visible=true;b.position.copy(r.position).add(new V(i*7,-29,0))
+ b.cd=1.5+i*.35;b.slot=i;b.age=0
+ }
+ }
+ }
+ for(const b of drones)if(b.hp){
+ b.age+=dt;b.cd-=dt
+ if(b.age>12||p.distanceTo(b.position)>265){b.model.visible=false;b.hp=0;continue}
+ const dest=p.clone().add(new V(b.slot*17+9*Math.sin(t*2+b.slot),5+6*Math.sin(t),-38))
+ b.position.add(dest.sub(b.position).clampLength(0,tune.drone.speed*dt));b.model.rotation.z=.45*Math.sin(4*t+b.slot)
+ if(b.cd<=0){shoot(b.position,false);b.cd=tune.drone.reload}
+ }
+ for(const a of yeti)if(a.index<18)animateYeti(a,p,air,dt,t,shoot,hit,grab)
+ }
+ const drift=new V()
+ function draw(p,t,air){
+ ships.city.position.y=220+Math.max(0,grade(7000)-p.y)*.18
+ ships.city.position.z=-1360+560*T.MathUtils.smoothstep(-p.z,0,6900)
+ mist.position.x=22*Math.sin(t*.19)
+ if(!zone.visible)return
+ for(let i=0;i<120;i++){
+ const b=wings[Math.floor(i/6)],a=t*.42+i*.83
+ tmp.position.copy(b).add(new V(29*Math.cos(a),7*Math.sin(a*3),28*Math.sin(a)))
+ tmp.rotation.set(.3,a,Math.PI/2+.6*Math.sin(t*9+i));tmp.scale.set(.36,3,.5)
+ tmp.updateMatrix();birds.setMatrixAt(i,tmp.matrix)
+ }
+ birds.instanceMatrix.needsUpdate=true
+ const high=T.MathUtils.smoothstep(p.y,570,1190)
+ drift.addScaledVector(air.weather.flow,Math.max(0,Math.min(.06,t-(drift.last||0))))
+ drift.last=t
+ flakeGeo.setDrawRange(0,Math.floor(high*180+2200*(air.snow||0)))
+ for(let i=0;i<flakeGeo.drawRange.count;i++)xyz.setXYZ(i,p.x+T.MathUtils.euclideanModulo(i*53.97+drift.x,100)-50,p.y+30-T.MathUtils.euclideanModulo(i*47.2+t*12-drift.y*.5,60),p.z+T.MathUtils.euclideanModulo(i*17.89+drift.z,110)-55)
+ xyz.needsUpdate=true
+ blizzard.visible=p.y>460||-p.z>1700
+ for(let i=0;i<4000;i++){
+ const z=Math.floor(-p.z/349+i%4)*349+87-22*Math.sin(t*.45)+61*Math.sin(i*15.43)
+ cloudPos.setXYZ(i,p.x+T.MathUtils.euclideanModulo(i*73.654+drift.x,1180)-590,Math.max(810,grade(z)+580)-(i*26.271+t*17)%Math.min(590,Math.max(0,grade(z)-320)+1),-z)
+ }
+ cloudPos.needsUpdate=true
+ }
+ return {setup,tick,draw,drones,yeti,gate}
+}

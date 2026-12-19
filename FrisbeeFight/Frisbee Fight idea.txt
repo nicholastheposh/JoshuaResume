@@ -1,0 +1,40 @@
+FRISBEE FIGHT - PROJECT IDEA
+
+Frisbee Fight is a Godot 4.8 aerial combat game about momentum, height, grinding, and close-range anime-style duels.
+
+You pilot a flying Frisbee through a vivid vertical world inspired by Last Exile. You dive into curves, ride canyon walls, catch updrafts, steal speed from opponents, fire spells, and launch hard into close duels. The goal is not to make flying feel like a normal arcade racer; it is to make acceleration feel earned through motion, route choice, and timing.
+
+The main flight loop is:
+
+1. Dive or ride terrain to collect speed.
+2. Hold W to move toward where the mouse is aiming.
+3. Glide through canyon curves and wall ride for acceleration.
+4. Earn boost while grinding, hitting opponents, and defeating them.
+5. Spend the separate Shift boost bar for bursts of speed.
+6. Keep top speed from fading by grinding at least once regularly.
+7. Fight enemies from range or enter a fixed-ring close duel.
+
+The Height Bar is the survival and stamina resource. Its top half works as stamina and its bottom half as health. Powered rise, high climb, spells, and reserve recovery spend it. Being close to the ground or falling below a cutoff can trigger an emergency recovery that launches the Frisbee upward.
+
+Combat uses four spell slots: one area-of-effect spell, two offensive spells, and one defense spell. The prototype includes missiles, scattershots, weather, god rays, barriers, fire/updraft effects, and counter-style interactions. Melee has a powerful hammer/overhead slam and a side whip that steals speed and momentum.
+
+This wil be change: Duels simplify all of this into a dramatic wind tornado with the two Frisbees on opposite points of a ring. Their height reflects health, they are linked by a sphere, time slows, and incoming projectiles become easier to read as dodge and bullet-hell patterns. A successful melee can trigger a dramatic slow impact; Z blocks the hammer and X blocks the whip.
+
+The first stage, The Train Heist, starts with the player as a coaster-sized Frisbee inside a moving three-car train. The player flies toward the front engine, is pulled through the firebox, and is fired out of the smokestack into the much larger Gilded Canyon.
+
+The Gilded Canyon is a 7-kilometer winding, descending fantasy canyon with stacked curved walls, floating islands, flying steamships, fan walls, updrafts, sky currents, rivers, storms, and three AI raiders. Every wall is built to create long readable ride lines and sharp dopamine-producing exits.
+
+The project also has:
+
+- A compact but readable HUD.
+- An expanding Height Bar when hurt.
+- A separate visible Boost bar.
+- A visible Top Speed/momentum bar that warns at 30%.
+- A live F1 tuning panel with sliders for flight, combat, melee, camera, and NPC behavior.
+- A pause menu.
+- Procedural scenery and synthesis-generated audio.
+- Headless system tests and canyon/flight bench scripts.
+
+The current prototype is strongest at the systems level: momentum flight, wall grinding, high-speed state, combat framework, duels, and runtime tuning. The next work should reduce mechanics, improve readability and feel, replace the temporary eye shield with right-mouse lock-on, and let human playtest results guide final numbers.
+
+The intended emotional payoff is "I found a clean line, kept the grind alive, charged my boost, and turned a fast route into a duel win. winning duels give expiernece which leads to upgrades that will be needed at the end of each level boss."
