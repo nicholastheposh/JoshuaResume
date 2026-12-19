@@ -127,6 +127,10 @@ onUnmounted(() => {
             class="rounded-2xl border border-pink-400/50 bg-pink-500/20 px-8 py-4 text-base font-semibold text-pink-100 transition duration-300 hover:-translate-y-1 hover:border-pink-300 hover:bg-pink-500/30">
             SHOT BY SHABES
           </a>
+          <NuxtLink to="/games/disc-raider"
+            class="rounded-2xl border border-pink-400/50 bg-pink-500/20 px-8 py-4 text-base font-semibold text-pink-100 transition duration-300 hover:-translate-y-1 hover:border-pink-300 hover:bg-pink-500/30">
+            DISC RAIDER
+          </NuxtLink>
           <a href="/resume/Resume%206-3.pdf" download="Joshua_Bederaux-Cayne_Resume.pdf"
             class="rounded-2xl border border-pink-500/30 bg-slate-900/85 px-8 py-4 text-base font-semibold text-pink-200 transition duration-300 hover:-translate-y-1 hover:border-pink-300 hover:bg-slate-900">
             Resume
@@ -175,11 +179,11 @@ onUnmounted(() => {
 
         <div class="mt-10 grid gap-6 lg:grid-cols-3">
           <NuxtLink to="/games/disc-raider"
-            class="block rounded-[2rem] border border-pink-400/40 bg-slate-900/85 p-8 shadow-2xl shadow-pink-500/10 transition duration-500 hover:-translate-y-1 hover:border-pink-300 hover:shadow-pink-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pink-300">
-            <p class="text-xs font-semibold uppercase tracking-[0.25em] text-pink-300">Browser game</p>
-            <h3 class="mt-3 text-2xl font-semibold text-white">Disc Raider</h3>
-            <p class="mt-4 text-slate-300">Take flight through a cinematic arcade adventure, with aerial combat and high-speed action.</p>
-            <span class="mt-6 inline-block font-semibold text-pink-300">Play Disc Raider &rarr;</span>
+            class="block rounded-[2rem] border border-yellow-400 bg-white p-8 text-black shadow-[0_0_30px_rgba(245,197,24,0.5)] transition duration-500 hover:-translate-y-1 hover:shadow-[0_0_45px_rgba(245,197,24,0.75)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-yellow-400">
+            <p class="text-xs font-semibold uppercase tracking-[0.25em]">Browser game</p>
+            <h3 class="mt-3 text-2xl font-semibold">Disc Raider</h3>
+            <p class="mt-4">Take flight through a cinematic arcade adventure, with aerial combat and high-speed action.</p>
+            <span class="mt-6 inline-block font-semibold">Play Disc Raider &rarr;</span>
           </NuxtLink>
 
           <a href="/shot-by-shabes/"

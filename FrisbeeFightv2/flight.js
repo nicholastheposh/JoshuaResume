@@ -47,7 +47,7 @@ export class Flight{
  const pullout=this.down&&this.shotDown&&k.shift&&boost>0
  if(this.down)k={a:k.a,d:k.d,w:k.w,s:k.s,c:k.c,shift:pullout}
  let v=this.v,d=-p.z,h=p.y-bed(d)
- let strafe=Number(!!k.d)-Number(!!k.a)
+ let strafe=Number(k.d||0)-Number(k.a||0)
  let dir=this.aim.set(Math.sin(this.yaw)*Math.cos(this.pitch),Math.sin(this.pitch),-Math.cos(this.yaw)*Math.cos(this.pitch))
  let right=this.right.set(Math.cos(this.yaw),0,Math.sin(this.yaw))
  const flow=this.weather.step(d,dt,p)
@@ -82,12 +82,12 @@ export class Flight{
  this.limit=Math.max(23,this.limit-dt*.52)
  // Redirect momentum gradually. Thrust and gravity change its magnitude.
  const horizontalSpeed=Math.hypot(v.x,v.z)
- const thrust=Number(!!k.w)-Number(!!k.s)
- const drive=dir.clone().multiplyScalar(thrust||1)
+ const thrust=Number(k.w||0)-Number(k.s||0)
+ const drive=dir.clone().multiplyScalar(Math.sign(thrust)||1)
  const alignment=thrust||turbo?v.dot(drive)/Math.max(1,speed):1
  const control=clamp(horizontalSpeed/24,.28,1)
  if(this.down){
- if(thrust){v.x+=dt*16*drive.x;v.z+=dt*16*drive.z}
+ if(thrust){v.x+=dt*16*drive.x*Math.abs(thrust);v.z+=dt*16*drive.z*Math.abs(thrust)}
  if(pullout){
  // Vector the remaining thrust up and forward. A low dive can still hit terrain.
  const thrustStep=dt*rates.acceleration
@@ -103,7 +103,7 @@ export class Flight{
  let projected=v.dot(drive)
  let lateral=v.clone().addScaledVector(drive,-projected)
  v.addScaledVector(lateral,-dt*(stall?.42:tune.flight.turn*control))
- v.addScaledVector(drive,dt*(Math.max(0,Math.min(tune.flight.thrust,(this.limit+.32*flow.dot(drive)-projected)*2))+rates.acceleration))
+ v.addScaledVector(drive,dt*(Math.max(0,Math.min(tune.flight.thrust,(this.limit+.32*flow.dot(drive)-projected)*2))*(turbo?1:Math.abs(thrust))+rates.acceleration))
  }
  v.addScaledVector(right,dt*((this.grip?0:strafe*tune.flight.strafe)+roll*tune.flight.roll))
  v.multiplyScalar(Math.exp(-dt*(.025+.000034*speed*speed)*tune.flight.drag))

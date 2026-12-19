@@ -52,7 +52,7 @@ async function enterFullscreen() {
       </div>
 
       <div class="mt-6 flex flex-wrap items-start justify-between gap-4 text-sm leading-6 text-slate-300">
-        <p>Best played with a keyboard and mouse. Press Esc for the in-game controls and pause menu.</p>
+        <p>Play with a keyboard and mouse or an Xbox controller. Press Esc or Menu for the in-game controls and pause menu.</p>
         <a :href="gameURL" target="_blank" rel="noopener" class="font-semibold text-pink-300 underline decoration-pink-500/50 underline-offset-4 hover:text-pink-100">Open game in a new tab</a>
       </div>
     </main>

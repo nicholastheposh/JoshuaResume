@@ -86,7 +86,7 @@ export class Pursuit{
  if(!this.diving&&p.y-r.y>=tune.duel.height){
  this.cue=0;this.diving=true;this.startY=p.y
  }
- const strafe=Number(!!k.d)-Number(!!k.a)
+ const strafe=Number(k.d||0)-Number(k.a||0)
  if(!this.committed){
  let predicted=delta.clone().multiplyScalar(range).addScaledVector(this.velocity,Math.min(.7,range/84)).normalize()
  air.v.lerp(predicted.multiplyScalar(this.diving?tune.duel.dive:tune.duel.pursue),1-Math.exp(-dt*5))

@@ -11,7 +11,7 @@ export const goldenGrindReady=air=>!!air.goldReady&&air.goldElapsed<=tune.terrai
 export function wallContact(air,n,gap,k,dt,canRide=true){
  const v=air.v,speed=v.length(),into=-v.dot(n),last=air.grip
  const corner=last&&air.face&&air.face.dot(n)<.88
- const steering=air.right.dot(n)*(Number(!!k.d)-Number(!!k.a))
+ const steering=air.right.dot(n)*(Number(k.d||0)-Number(k.a||0))
  const kick=!!last&&k[' ']
  const outward=steering>.2||k.w&&air.aim.dot(n)>.52
  const result={enter:false,exit:false,bounce:false,kick:false}

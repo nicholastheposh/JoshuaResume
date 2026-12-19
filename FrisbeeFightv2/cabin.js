@@ -22,7 +22,7 @@ export function cabin(train,gates){
  if(mouseY)pitch=damp(pitch,mouseY,5,dt)
  look.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
  right.set(Math.cos(yaw),0,Math.sin(yaw))
- const strafe=+!!k.d-+!!k.a,thrust=+!!k.w-+!!k.s
+ const strafe=Number(k.d||0)-Number(k.a||0),thrust=Number(k.w||0)-Number(k.s||0)
  const wish=look.clone().multiplyScalar(thrust*(k.shift?32:18)).addScaledVector(right,strafe*10)
  if(!thrust)wish.z-=4
  wish.y+=(+!!k[' ']-+!!k.c)*9

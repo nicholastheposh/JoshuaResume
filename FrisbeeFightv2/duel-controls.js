@@ -10,6 +10,20 @@ export function motion(v,x,y,fallback){
  return fallback.normalize()
 }
 
+// Aiming changes the swing's direction within the disc's current momentum.
+// Braking or coming to rest restores full directional control.
+export function strikeDirection(velocity,aim){
+ const direction=aim.clone().setZ(0).normalize()
+ const speed=velocity.length()
+ if(speed<2||!direction.lengthSq())return direction
+ const heading=Math.atan2(velocity.y,velocity.x)
+ const desired=Math.atan2(direction.y,direction.x)
+ const delta=Math.atan2(Math.sin(desired-heading),Math.cos(desired-heading))
+ const limit=Math.PI*(1-.68*Math.min(1,(speed-2)/13))
+ const angle=heading+Math.max(-limit,Math.min(limit,delta))
+ return new Vector3(Math.cos(angle),Math.sin(angle),0)
+}
+
 // Reconstruct both world paths from the moving duel plane.
 export function obstructed(p,r,pilot,rival,cruise,hulls,raiders,dx,dy,lift=0,drift){
  for(const [disc,body] of [[p,pilot],[r,rival]]){

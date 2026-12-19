@@ -12,7 +12,8 @@ import {elevation,grade,pathX,slope} from './range.js'
 import {mountains} from './mountains.js'
 import {alpine,setAlpine} from './canyon.js'
 import {intercept,provoke,responseTime} from './aim.js'
-import {motion,obstructed} from './duel-controls.js'
+import {motion,obstructed,strikeDirection} from './duel-controls.js'
+import {gamepadControls,xbox} from './gamepad-controls.js'
 import {dreadnought,approach} from './dreadnought.js'
 import {express} from './express.js'
 import {exhaust,steerMissile,missileCamera} from './missile-flight.js'
@@ -27,11 +28,25 @@ import {Flight,tank,liftCapacity} from './flight.js'
 import {placePlatforms} from './weather.js'
 import {center,bed,wall,shelf,lakes,lakeAt,lakeLength,generateRoute,landscape,routeSeed} from './canyon.js'
 let chase,primary=0,locked,freeze,shake,air,state,free,mouseX=0,mouseY=0
+const pollGamepad=gamepadControls()
+let padActive=false,padHeld={},padLock=false,padAim=null,padMenuIndex=0,padMenuSignature='',padMenuBlocked=false,padFrame=null
+let duelCursor=null
+const lastDuelAim=new T.Vector3(1,0,0)
 function capture(){
+ if(padActive)return
  try{hud.requestPointerLock?.()?.catch(()=>{})}catch{}
 }
 onmousemove=a=>{
  if(lab.open)return
+ if(a.movementX||a.movementY)useMouse()
+ if(!menu.hidden)return
+ if(mode==='close'||mode==='range'||mode==='intro'){
+  const cursor=duelCursor??{x:W/2,y:H/2}
+  duelCursor=document.pointerLockElement?
+   {x:clamp(cursor.x+a.movementX,0,W),y:clamp(cursor.y+a.movementY,0,H)}:
+   {x:clamp(a.clientX,0,W),y:clamp(a.clientY,0,H)}
+  return
+ }
  if(menu.hidden&&mode==='train'){
  if(document.pointerLockElement)rail.aim(a.movementX,a.movementY,true)
  else rail.aim(a.clientX/W*2-1,1-a.clientY/H*2,false)
@@ -181,7 +196,9 @@ const player=disk(),foes=Array.from({length:9},(_,i)=>{
  m.add(new T.Mesh(new T.TorusGeometry(.46,.065,6,32).rotateX(Math.PI/2),edge))
  }
  return m
-}),keys={},tap={}
+}),keys=new Proxy({},{
+ get(target,key){return target[key]||padHeld[key]||false}
+}),tap={}
 const cityGuard=cityDefense(city.root,city),powers=powerDrafts(scene)
 const cityRaid=cityBombers(city.root,city,raid.target.model),pips=motionPips()
  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -263,6 +280,7 @@ function reset(){
 function change(m){
  charge=0
  const entering=m==='intro',exiting=m==='flight'&&mode!=='flight'
+ if(entering){duelCursor=null;padAim=null;lastDuelAim.copy(e.position).sub(p).setZ(0).normalize();if(!lastDuelAim.lengthSq())lastDuelAim.x=1}
  const safeExit=exiting&&['range','close','intro'].includes(mode)&&!air.down&&
  p.y+planeY()-(stage===3?city.height(p.x+duelX,p.z):alpine?elevation(p.x+duelX,-p.z):bed(-p.z))<32
  if(m==='range'){
@@ -331,6 +349,7 @@ function say(s){msg=s;note=1.7}
 const guns=[['Twin cannon','Rapid • straight'],['Scattergun','12-pellet shotgun'],['Rail lance','Hold • release']]
 function panel(tag,title,desc,items,fn){
  charge=0
+ padHeld={};padLock=false;padMenuBlocked=true;padMenuIndex=0;padMenuSignature=''
  menu.classList.remove('practice-menu','hud-picker')
  menu.hidden=false;hadLock=false;document.exitPointerLock?.();for(let k in keys)keys[k]=false
  menu.innerHTML='<small>✦ &nbsp; '+tag+'</small><h1>'+title+'</h1><p>'+desc+'</p>'
@@ -339,7 +358,7 @@ function panel(tag,title,desc,items,fn){
  btn.innerHTML='<b>0'+(i+1)+'</b>'+a+'<span>'+b+'</span>';menu.append(btn)
  btn.onclick=()=>{audio??=new AudioContext();audio.resume();menu.hidden=true;fn(i);if(menu.hidden&&!lab.open){capture();audioLab.music(stage===3?(city.active?'Boss 3 music':'Level 3 music'):stage===2?'Level 2 music':'Level 1 music')}sound(240,.2,840)}
  })
- menu.insertAdjacentHTML('beforeend','<footer>1 – '+items.length+' &nbsp; SELECT &nbsp; / &nbsp; ESC &nbsp; PAUSE</footer>')
+ menu.insertAdjacentHTML('beforeend','<footer>1 – '+items.length+' SELECT &nbsp; / &nbsp; ESC PAUSE &nbsp; · &nbsp; D-PAD MOVE &nbsp; / &nbsp; A SELECT</footer>')
 }
 function boardTrain(){
  player.userData.paint(0)
@@ -399,7 +418,7 @@ function start(){
  landscape(valley);bake(valley)
  }
  boardTrain()
- panel('PROLOGUE &nbsp; / &nbsp; BRASS EXPRESS','DISC<br><em>RAIDER</em>','Mouse to aim · W / S fly · A / D strafe · Space / C rise and dive.<br>Fly through the first doorway to choose a weapon.<br>Hold RMB to lock. '+(preferences.hints?'Release RMB to fire missiles.':'')+'',[['Board train','Launch run'],['Settings','Level select & controls'],['Practice','Test range'],['Sound studio','Audio']],i=>{
+ panel('PROLOGUE &nbsp; / &nbsp; BRASS EXPRESS','DISC<br><em>RAIDER</em>','Mouse to aim · W / S fly · A / D strafe · Space / C rise and dive.<br>Xbox controller · Left stick fly · Right stick aim · A lift · RT fire · LT missiles.<br>Fly through the first doorway to choose a weapon.<br>Hold RMB or LT to lock. '+(preferences.hints?'Release to fire missiles.':'')+'',[['Board train','Launch run'],['Settings','Level select & controls'],['Practice','Test range'],['Sound studio','Audio']],i=>{
  if(i===1)return settings(start)
  if(i===2)return training()
  if(i===3){start();audioLab.stop();audioLab.studio()}
@@ -712,8 +731,9 @@ function hudSettings(back){
  }
 }
 function pause(){if(drill)return panel('PRACTICE',drill.toUpperCase(),'T resets the attempt. ~ opens the workshop.',[['Resume','Esc'],['Change drill','Test range'],['Flight workshop','Edit enemy stats'],['Settings','Camera & controls'],['Exit practice','Main menu']],i=>{if(i===1)training();if(i===2)editFlight();if(i===3)settings(pause);if(i===4)start()})
- panel('FLIGHT MANUAL','PAUSED','Mouse look · W / S thrust · A / D strafe · Space rise or jump · C dive<br>F / wheel cycle primary · LMB fire · Hold RMB to mark targets · Release RMB to launch<br>RMB + Shift pursue · Dive from '+tune.duel.height+' m above · A / D align · Q / E roll<br>Reach golden grind speed, then launch while sparks are gold<br>Duels — LMB strike · RMB dodge · Hold R to break away<br>Return to center after weakening your rival to finish the duel.<br>~ Open flight workshop', [['Resume','Esc'],['Settings','Controls'],['Restart','New run']],i=>{if(i===1)settings(pause);if(i===2)start()})}
+ panel('FLIGHT MANUAL','PAUSED','Mouse look · W / S thrust · A / D strafe · Space lift · C dive<br>F / wheel cycle primary · LMB fire · Hold RMB to lock, release to launch · Q / E dodge<br>Xbox · Left stick move · Right stick aim · A lift · X dive · L3 boost<br>RT fire · LT lock / release missiles · LB / RB dodge · Y weapon<br>Duels — mouse aim + LMB or right stick to aim and fire / strike · B / R break away<br>D-pad ↑ / ↓ menu · A select · Menu pause · D-pad ← ↑ → select upgrades<br>~ Open flight workshop', [['Resume','Esc'],['Settings','Controls'],['Restart','New run']],i=>{if(i===1)settings(pause);if(i===2)start()})}
 onkeydown=a=>{
+ useMouse()
  let k=a.key.toLowerCase()
  if(gameOver){a.preventDefault();if(!a.repeat){gameOver=false;restartLevel()}return}
  if(a.code==='Backquote'||k==='~'||k==='\x60'||lab.open&&k==='escape'){
@@ -733,20 +753,122 @@ onkeydown=a=>{
 }
 onkeyup=a=>{if(a.key==='Alt')a.preventDefault();keys[a.key.toLowerCase()]=false}
 oncontextmenu=a=>a.preventDefault()
-onwheel=a=>{if(menu.hidden&&!lab.open)switchGun(a.deltaY<0?-1:1)}
+onwheel=a=>{useMouse();if(menu.hidden&&!lab.open)switchGun(a.deltaY<0?-1:1)}
 onmousedown=a=>{
+ useMouse()
  if(gameOver){gameOver=false;restartLevel();return}
  if(lab.open||!menu.hidden)return
- if(a.button===2){rack.marks=[];rack.progress=0;keys.track=true;if(mode==='close'||mode==='range')tap.dodge=true;if(!leaving&&mode==='flight')selectTarget()}
+ if((mode==='range'||mode==='close')&&!document.pointerLockElement)duelCursor={x:a.clientX,y:a.clientY}
+ if(a.button===2){keys.track=true;beginLock();if(mode==='close'||mode==='range')tap.dodge=true}
  if(a.button===0)tap.trigger=keys.trigger=true
  if(!document.pointerLockElement)capture()
 }
 onmouseup=a=>{
  if(a.button===2){
- if(keys.track&&menu.hidden&&!lab.open&&(mode==='flight'||mode==='range'))rack.fire()
- keys.track=false;rack.progress=0;rack.focus=null
+ if(keys.track)endLock()
+ keys.track=false
  }
  if(a.button===0)keys.trigger=false
+}
+function beginLock(){
+ rack.marks=[];rack.progress=0
+ if(!leaving&&mode==='flight')selectTarget()
+}
+function endLock(fire=true){
+ if(fire&&menu.hidden&&!lab.open&&(mode==='flight'||mode==='range'))rack.fire()
+ else rack.marks=[]
+ rack.progress=0;rack.focus=null
+}
+function useMouse(){
+ if(!padActive)return
+ if(padLock)endLock(false)
+ padLock=false;padHeld={};padAim=null;padActive=false
+}
+function useGamepad(){
+ if(padActive)return
+ for(const k in keys)keys[k]=false
+ if(document.pointerLockElement){hadLock=false;document.exitPointerLock?.()}
+ if(!menu.hidden)padMenuBlocked=false
+ mouseX=mouseY=0;padActive=true
+}
+function updateGamepad(){
+ let input
+ try{input=pollGamepad(navigator.getGamepads?.())}catch{return}
+ if(!input.connected){
+  if(input.disconnected&&padActive){useMouse();if(menu.hidden&&!lab.open)pause()}
+  return
+ }
+ if(input.active)useGamepad()
+ if(!padActive)return
+ padFrame=input
+ const {held,pressed,released}=input
+ if(lab.open||document.querySelector('#soundStudio')){
+  padHeld={};padMenuBlocked=true
+  if(lab.open&&pressed[xbox.start])lab.close()
+  return
+ }
+ if(gameOver&&pressed.some(Boolean)){
+  gameOver=false;padHeld={};padMenuBlocked=true;restartLevel();return
+ }
+ if(!menu.hidden){
+  padHeld={};padLock=false
+  const buttons=[...menu.querySelectorAll('button')].filter(b=>!b.disabled&&b.offsetParent!==null)
+  const signature=buttons.map(b=>b.textContent).join('|')
+  if(signature!==padMenuSignature){padMenuSignature=signature;padMenuIndex=0}
+  if(!buttons.length)return
+  if(input.navPressed)padMenuIndex=(padMenuIndex+input.navPressed+buttons.length)%buttons.length
+  padMenuIndex=Math.min(padMenuIndex,buttons.length-1)
+  if(document.activeElement!==buttons[padMenuIndex]){
+   buttons[padMenuIndex].focus({preventScroll:true})
+   buttons[padMenuIndex].scrollIntoView({block:'nearest'})
+  }
+  if((pressed[xbox.a]||pressed[xbox.start])&&!padMenuBlocked){
+   padMenuBlocked=true;buttons[padMenuIndex].click()
+  }
+  if(!held(xbox.a)&&!held(xbox.start))padMenuBlocked=false
+  return
+ }
+ if(padMenuBlocked){if(!held(xbox.a)&&!held(xbox.start))padMenuBlocked=false}
+ if(pressed[xbox.start]&&!padMenuBlocked){pause();return}
+ if(offer){
+  const choice=pressed[xbox.left]?0:pressed[xbox.up]?1:pressed[xbox.right]?2:-1
+  if(choice>=0&&choice<offer.choices.length){pick(choice);return}
+ }
+ const duelMode=mode==='range'||mode==='close'
+ padHeld={
+  a:Math.max(0,-input.move.x),d:Math.max(0,input.move.x),
+  w:Math.max(0,input.move.y),s:Math.max(0,-input.move.y),
+  ' ':held(xbox.a)&&!padMenuBlocked,c:held(xbox.x),shift:held(xbox.ls),
+  r:held(xbox.b),trigger:held(xbox.rt)||mode==='range'&&input.aiming,
+  track:held(xbox.lt)&&(mode==='flight'||mode==='range')
+ }
+ if(padHeld.track&&!padLock){padLock=true;beginLock()}
+ else if(padLock&&!padHeld.track){endLock(released[xbox.lt]);padLock=false}
+ if(pressed[xbox.y])switchGun()
+ if(pressed[xbox.back]&&drill){practice();return}
+ if(pressed[xbox.lb])tap.q=true
+ if(pressed[xbox.rb])tap.e=true
+ if(pressed[xbox.a]&&!padMenuBlocked)tap[' ']=true
+ if(pressed[xbox.ls]&&!duelMode)tap.shift=true
+ if(pressed[xbox.rs])tap.tab=true
+ if(pressed[xbox.rt]||mode==='close'&&input.aimPressed)tap.trigger=true
+ if(duelMode&&input.aiming)padAim=new T.Vector3(input.aim.x,input.aim.y,0).normalize()
+}
+function duelAim(){
+ if(padActive){
+  if(padAim?.lengthSq())lastDuelAim.copy(padAim)
+  return lastDuelAim.clone()
+ }
+ if(!duelCursor)return lastDuelAim.clone()
+ cam.updateMatrixWorld()
+ const point=new T.Vector3(duelCursor.x/W*2-1,1-duelCursor.y/H*2,.5).unproject(cam)
+ const direction=point.sub(cam.position)
+ if(Math.abs(direction.z)>.00001){
+  const target=cam.position.clone().addScaledVector(direction,(p.z-cam.position.z)/direction.z)
+  target.sub(p).setZ(0)
+  if(target.lengthSq()>.0025)lastDuelAim.copy(target.normalize())
+ }
+ return lastDuelAim.clone()
 }
 // A menu can release pointer lock and start the next stage in the same frame.
 let hadLock=false
@@ -799,9 +921,9 @@ function shotSpeed(type){
 }
 function shoot(bad,homing,angle=0,damage=10,fan=0,railPower=0,elevation=0,mark=balloon){
  let from=bad?e.position:p
- const guided=bad||mode!=='flight'||homing&&locked
+ const guided=bad||homing&&(mode!=='flight'||locked)
  const target=!bad&&homing&&mode==='flight'&&mark?.hp>0&&mark!==e?mark:null
- let to=bad?p:target?target.position:(guided||homing&&mark===e)&&e?e.position:p.clone().add(air.aim)
+ let to=bad?p:target?target.position:(guided||homing&&mark===e)&&e?e.position:p.clone().add(mode==='range'?duelAim():air.aim)
  const type=homing?(bad?'hostile':'missile'):bad?'orb':damage===38?'rail':damage===6?'scatter':'twin'
  const m=projectile(type,from);scene.add(m)
  if(!bad)m.userData.launch=from.clone()
@@ -1398,7 +1520,7 @@ function duel(dt,x,y){
  const swingKey=(keys.shift||tap.shift)&&(tap.shift||tap.w||tap.s||tap.a||tap.d)&&(x||y)
  if((tap.trigger||swingKey)&&!p.wind&&!pilot.active&&energy>=tune.duel.stamina){
  if(tap.trigger){
- const dir=motion(pilot.v,x,y,r.clone().sub(p).setZ(0))
+ const dir=strikeDirection(pilot.v,duelAim())
  attack(p,dir.x,dir.y)
  }else if(x||y)attack(p,y?0:x,y)
  else{
@@ -1424,12 +1546,9 @@ function duel(dt,x,y){
  if(a===r)rival.launch(w.x,w.y,10,false,r.y-p.y,dist(p,r))
  else{
  serial++
- if(combo>0)pilot.launch(r.x-p.x,r.y-p.y,14,true,p.y-r.y)
+ if(combo>0)pilot.launch(w.x,w.y,14,true,p.y-r.y)
   else{
- const along=(r.x-p.x)*w.x+(r.y-p.y)*w.y
- const cross=(r.y-p.y)*w.x-(r.x-p.x)*w.y
- const correction=along>1?clamp(cross/along,-.21,.21):0
- pilot.launch(w.x-w.y*correction,w.y+w.x*correction,Math.abs(w.x)>.5?7+side:5+vert,false,p.y-r.y,dist(p,r))
+ pilot.launch(w.x,w.y,Math.abs(w.x)>.5?7+side:5+vert,false,p.y-r.y,dist(p,r))
  }
  }
  sound(530,.14,80)
@@ -1523,6 +1642,7 @@ function update(dt){
  if(mode==='train'||mode==='launch'){
  time+=dt;flash-=dt
  if(mode==='train'){
+ if(padActive&&padFrame)rail.aim(padFrame.aim.x*dt*850,-padFrame.aim.y*dt*780,true)
  trainState=rail.step(p,dt,time,keys)
  if(trainState.paint!==undefined)player.userData.paint(trainState.paint,trainState.paintPart)
  if(trainState.picked>=0&&!gear[trainState.picked]){
@@ -1547,7 +1667,7 @@ function update(dt){
  shake=Math.max(0,shake-dt)
  if(stage===1&&run<16)rail.travel(run+1.23)
  run+=dt;time+=dt;roll-=dt;inv-=dt;combo-=dt;note-=dt;flash-=dt
- let x=Number(!!(keys.d||tap.d))-Number(!!(keys.a||tap.a)),y=Number(!!(keys.w||tap.w))-Number(!!(keys.s||tap.s))
+ let x=Number(keys.d||tap.d||0)-Number(keys.a||tap.a||0),y=Number(keys.w||tap.w||0)-Number(keys.s||tap.s||0)
  if(!['intro','slam'].includes(mode)){
  if((tap.q||tap.e)&&roll<-.34){
  roll=.4;rollDir=tap.q?-1:1;
@@ -1569,7 +1689,10 @@ function update(dt){
  if(mode==='flight'){
  if(!drill)powers.tick(p,air,run,activatePower)
  free+=dt
- if(!document.pointerLockElement){
+ if(padActive&&padFrame){
+ air.yaw+=dt*padFrame.aim.x*2.5*tune.flight.mouse
+ air.pitch=clamp(air.pitch+dt*padFrame.aim.y*1.95*tune.flight.mouse,-1.23,1.23)
+ }else if(!document.pointerLockElement){
  air.yaw+=dt*mouseX*Math.abs(mouseX)*2.8*tune.flight.mouse
  air.pitch+=(mouseY*1.14-air.pitch)*dt*5
  }
@@ -1819,6 +1942,31 @@ function ring(v,c,size){
  let [x,y,z]=project(v);if(z>1)return
  g.strokeStyle=c;g.lineWidth=2
  for(let i=0;i<4;i++){g.beginPath();g.arc(x,y,size,i*1.57+.2,i*1.57+1.35);g.stroke()}
+}
+function drawDuelReticle(){
+ const aim=duelAim()
+ const [px,py]=project(p)
+ const [ax,ay]=project(p.clone().addScaledVector(aim,3))
+ if(!padActive&&!duelCursor){
+  duelCursor={x:clamp(ax,0,W),y:clamp(ay,0,H)}
+ }
+ const x=padActive?clamp(ax,12,W-12):duelCursor.x
+ const y=padActive?clamp(ay,12,H-12):duelCursor.y
+ g.save();g.lineWidth=2;g.strokeStyle=ice;g.shadowColor='#081018';g.shadowBlur=4
+ g.translate(x,y)
+ for(let i=0;i<4;i++){
+  g.rotate(Math.PI/2);g.beginPath();g.moveTo(7,0);g.lineTo(14,0);g.stroke()
+ }
+ g.beginPath();g.arc(0,0,3,0,Math.PI*2);g.stroke()
+ g.restore()
+ if(mode==='close'){
+  const dir=p.wind?new T.Vector3(p.wind.x,p.wind.y,0):strikeDirection(pilot.v,aim)
+  const [sx,sy]=project(p.clone().addScaledVector(dir,2.8))
+  g.save();g.strokeStyle=amber;g.lineWidth=2;g.setLineDash([5,4])
+  g.beginPath();g.moveTo(px,py);g.lineTo(sx,sy);g.stroke();g.setLineDash([])
+  g.translate(sx,sy);g.rotate(Math.atan2(sy-py,sx-px))
+  g.beginPath();g.moveTo(-9,-5);g.lineTo(0,0);g.lineTo(-9,5);g.stroke();g.restore()
+ }
 }
 function render(dt){
  const flight=mode==='flight',title=!menu.hidden&&menu.innerText.includes('RAIDER')
@@ -2187,14 +2335,14 @@ function render(dt){
  const x=W/2,y=36
  g.fillStyle='#261811e6';g.fillRect(x-146,y-24,292,43)
  label((raid.target.napalm?'NAPALM':'BOMBERS')+' HEAD-ON  /  '+raid.warning.toFixed(1)+' S',x,y-5,raid.target.napalm?amber:ice,15)
- label('A / D  STRAFE CLEAR OF THE MARKED LANE',x,y+11,'#fff0d6',10)
+ label(padActive?'LEFT STICK  STRAFE CLEAR OF THE MARKED LANE':'A / D  STRAFE CLEAR OF THE MARKED LANE',x,y+11,'#fff0d6',10)
  bar(x-146,y+19,292,100*raid.warning/raid.duration,amber)
  }
  if(boss.active&&!boss.warning&&boss.cooldown>0)label('AIR BLAST    '+boss.cooldown.toFixed(1)+' s',W/2,86,ice,12)
  if(incoming){
  const remaining=incoming.ttl-incoming.life
  const urgent=remaining<=1
- const cue=mode==='range'||mode==='close'?'RMB  /  Q E':'Q  /  E'
+ const cue=padActive?'LB / RB':mode==='range'||mode==='close'?'RMB  /  Q E':'Q  /  E'
  status=urgent?'DODGE NOW    '+cue:'MISSILE INBOUND    '+remaining.toFixed(1)+' s'
  g.fillStyle='#240f18df';g.fillRect(W/2-110,45,220,35)
  bar(W/2-102,69,204,remaining/1.65*100,urgent?red:amber)
@@ -2212,6 +2360,7 @@ function render(dt){
  label(roundWait?(verdict?.color===red||lift===0?'ROUND OVER':'NEXT ATTEMPT'):help,W/2,H-82,ice,13)
  }
  const briefing=flight&&preferences.hints&&!drill&&stage===1&&run<23
+ if(padActive)status=status.replaceAll('RMB MOMENTUM DODGE','LB / RB DODGE').replaceAll('LMB','RT').replaceAll('RMB','LT').replaceAll('Q / E','LB / RB').replaceAll('Q E','LB / RB').replaceAll('SHIFT','L3').replaceAll('HOLD R ','HOLD B ').replaceAll('SPACE','A')
  if(!offer&&(!raid.warning||!flight)&&(!briefing||warn||stall||note>0)&&stage!==3)label(status.toUpperCase(),W/2,decision?.life>0?79:64,warn||stall?red:amber,13)
  if(flight){
  if(stage===1)for(const pad of frigatePads.pads){
@@ -2231,7 +2380,7 @@ function render(dt){
  const name=['TWIN','SCATTER','LANCE'][primary]
  label(name+(gear.filter(Boolean).length>1?'  [F]':'')+'   /   '+rack.marks.length+' of '+salvo+' LOCKED',W-20,H-(flight&&preferences.hud==='Deco'?169:flight?89:45),ice,12,'right')
  const hint=preferences.hints&&(run<9||keys.track||rack.marks.length)
- label(flight&&shots.some(b=>b.homing&&!b.bad&&b.guided)?(keys.v?'RELEASE V  /  PILOT VIEW':'HOLD V  /  MISSILE CAM'):rocket>0?'RELOAD '+rocket.toFixed(1)+'s':hint?'HOLD RMB   /   RELEASE TO FIRE':'MISSILES READY',W-20,H-(flight&&preferences.hud==='Deco'?187:flight?107:65),amber,11,'right')
+ label(flight&&!padActive&&shots.some(b=>b.homing&&!b.bad&&b.guided)?(keys.v?'RELEASE V  /  PILOT VIEW':'HOLD V  /  MISSILE CAM'):rocket>0?'RELOAD '+rocket.toFixed(1)+'s':hint?(padActive?'HOLD LT':'HOLD RMB')+'   /   RELEASE TO FIRE':'MISSILES READY',W-20,H-(flight&&preferences.hud==='Deco'?187:flight?107:65),amber,11,'right')
  if(keys.track&&rack.focus&&!rack.marks.includes(rack.focus)&&!occluded(rack.focus.position))ring(rack.focus.position,red,3*(26-7*rack.progress))
  if(flight&&keys.track)for(const t of new Set([rack.focus,...rack.marks])){
  if(!t?.hp||t.castle||t.shield||t.model?.visible===false||occluded(t.position))continue
@@ -2362,6 +2511,14 @@ function render(dt){
  label('CLASH  /  HOLD R TO BREAK AWAY',x,y,amber,13)
  bar(x-90,y+8,180,100*(1-time/clashTime),amber)
  }
+ if(menu.hidden&&(mode==='range'||mode==='close'))drawDuelReticle()
+ if(menu.hidden&&padActive&&(mode==='flight'||mode==='range'||mode==='close')){
+ const hint=mode==='flight'?'LT MISSILES  •  RT FIRE  •  LB / RB DODGE  •  A LIFT  •  L3 BOOST':
+ mode==='range'?'RIGHT STICK FIRE  •  LT MISSILES  •  LB / RB DODGE  •  B DISENGAGE':
+ 'RIGHT STICK AIM / STRIKE  •  RT STRIKE  •  LB / RB DODGE  •  B DISENGAGE'
+ label(hint,W/2,H-12,ice,11)
+ }
+ if(menu.hidden&&padActive&&offer)label('D-PAD  ←  ↑  →  SELECT UPGRADE',W/2,H*.83,ice,14)
  if(!offer&&!reveal)skillHUD(g,W,H,{gear,stats,power,side,vert,dualTime,wings:air.wings,reward:stage===rewardStage?canyonReward:''})
  if(reveal&&!offer)upgradeHUD(g,W,H,preferences.hud,reveal.choices,0,performance.now()/1000,reveal)
  if(offer)upgradeHUD(g,W,H,preferences.hud,offer.choices,offer.time,performance.now()/1000)
@@ -2371,6 +2528,7 @@ start()
 let last=performance.now()
 renderer.setAnimationLoop(now=>{
  const elapsed=(now-last)/1000,dt=Math.min(.05,elapsed);last=now
+ updateGamepad()
  if(menu.hidden&&!lab.open&&offer)offer.time-=elapsed-dt
  audioLab.listener(p,cam.quaternion)
  if(audio?.state==='running'&&!document.querySelector('#soundStudio'))audioLab.music(!menu.hidden&&menu.innerText.includes('RAIDER')?'Menu music':boss.active?'Boss 1 music':alpine&&summit.active?'Boss 2 music':stage===3?(city.active?'Boss 3 music':'Level 3 music'):stage===2?'Level 2 music':'Level 1 music')
