@@ -26,7 +26,7 @@ export function cityBombers(root,city,template){
    dir=velocity.z<=0?1:-1;origin.z-=dir*340
    for(const [i,u] of units.entries()){
     u.hp=u.max=hp;u.model.visible=true;u.dropped=false
-    u.position.set(origin.x+(i-4.5)*11,Math.max(origin.y+42,city.height(origin.x,origin.z)+70),origin.z-dir*(i%2)*25)
+    u.position.set(origin.x+(i-4.5)*11,Math.max(origin.y+225,city.height(origin.x,origin.z)+260),origin.z-dir*(i%2)*25)
    }
   }
   if(active){

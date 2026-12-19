@@ -92,7 +92,7 @@ export function dreadnought(root){
  mist.frustumCulled=false;root.add(mist)
  const boss={guns,ship,base,active:false,remaining:8,breach:0,
  reset(){
- this.turn=0;this.phase=1;this.enraged=false;ship.rotation.y=0
+ this.turn=0;this.turnStart=0;this.phase=1;this.enraged=false;ship.rotation.y=0
  this.cooldown=this.warning=this.waveTime=0;wave.visible=false
  this.active=false;this.remaining=4;this.breach=0;mist.visible=false
  ship.position.copy(base);ship.visible=true
@@ -120,13 +120,24 @@ export function dreadnought(root){
  const q=ship.position
  if(this.turn>0){
  this.turn=Math.max(0,this.turn-dt)
- ship.rotation.y=Math.PI*(this.phase-2+T.MathUtils.smootherstep(1-this.turn/2.4,0,1))
+ ship.rotation.y=this.turnStart+Math.PI*T.MathUtils.smootherstep(1-this.turn/2.4,0,1)
  if(!this.turn){
  guns.forEach((g,i)=>{
  if(g.phase!==this.phase)return
  g.hp=tune.crown.hp;g.mount.visible=g.pivot.visible=true
  g.cool=this.phase===3?1.2+i%16*.19:1+i%4*.55
  })
+ }
+ }else{
+ // Present the currently active broadside to the player, including after a flyby.
+ const active=guns.find(g=>g.phase===this.phase&&g.hp>0)
+ if(active){
+ const dx=p.x-q.x,dz=p.z-q.z
+ if(Math.hypot(dx,dz)>8){
+ const desired=Math.atan2(dx*active.side,dz*active.side)
+ const angle=Math.atan2(Math.sin(desired-ship.rotation.y),Math.cos(desired-ship.rotation.y))
+ ship.rotation.y+=T.MathUtils.clamp(angle,-.36*dt,.36*dt)
+ }
  }
  }
  this.cooldown=Math.max(0,this.cooldown-dt)
@@ -200,7 +211,7 @@ export function dreadnought(root){
  g.pivot.visible=false;this.remaining--
  if(!this.remaining&&this.phase<3){
  this.phase++;this.remaining=this.phase===3?16:4
- this.enraged=true;this.turn=2.4
+ this.enraged=true;this.turnStart=ship.rotation.y;this.turn=2.4
  if(!this.cooldown)this.warning=.35
  if(this.phase===3)for(const other of guns)other.mount.visible=false
  }

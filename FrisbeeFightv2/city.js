@@ -1,3 +1,4 @@
+import {wyrm} from './wyrm.js'
 import * as T from 'three'
 import {alpine,bed} from './canyon.js'
 import {elevation} from './range.js'
@@ -82,6 +83,8 @@ export function citadel(scene){
  const facades=[]
  const rise=z=>360*T.MathUtils.smoothstep(-z,200,2530)
  const height=(x,z)=>rise(z)-105-52*(x/760)**2
+ // Roads wander across each district and reconnect near the castle gates.
+ const roadOffset=z=>(42*Math.sin(z*.0031)+18*Math.sin(z*.007))*T.MathUtils.smoothstep(-z,160,480)*(1-T.MathUtils.smoothstep(-z,2200,2530))
  // A continuous rock shelf, with the approach road climbing toward the inner gates.
  const terrain=[],trim=[]
  function quad(out,a,b,c,d){out.push(...a,...b,...c,...c,...d,...a)}
@@ -97,8 +100,9 @@ export function citadel(scene){
  }
  }
  for(const x of [-33,-25,25,33]){
- const y=height(x,z)+1,t=height(x,next)+1
- quad(trim,[x,y,z],[x+1,y,z],[x+1,t,next],[x,t,next])
+ const a=x+roadOffset(z),b=x+roadOffset(next)
+ const y=height(a,z)+1,t=height(b,next)+1
+ quad(trim,[a,y,z],[a+1,y,z],[b+1,t,next],[b,t,next])
  }
  }
  for(const [vertices,color] of [[terrain,0x453d48],[trim,gold]]){
@@ -142,14 +146,30 @@ export function citadel(scene){
  for(let row=0;row<4;row++)for(const s of [-1,1]){
  const avenue=s*(90+row*170)
  for(let j=0;j<16;j++){
- const z=-116-j*156,depth=j%4===3?116:156
+ const z=-116-j*156+(j<2?0:18*Math.sin(j*4.7+row*2)),depth=j<2?156:108+26*(.5+.5*Math.cos(j*3+row))
  const phase=j*4.71+s*2+row*6.71
  const w=row?36+11*Math.cos(phase):38
- const x=avenue+(row?30*Math.sin(phase):s*(j<2?0:Math.floor(j/3)%2*18))
+ const x=avenue+(j<2?0:roadOffset(z))+(row?44*Math.sin(phase*.48)+20*Math.cos(z*.003+row):s*(j<2?0:Math.floor(j/3)%2*18))
  const tier=rise(z)
- const h=275+row*42+Math.round(58*(1+Math.sin(j*8+row*13+s)))
- const base=tier-132,top=h+base
+ const district=.5+.5*Math.cos((j-5)*Math.PI/4)
+ const h=Math.max(j<2&&row===0?220:80,95+row*18+Math.round(92*j/15+district*(130+row*28)+35*Math.sin(phase)))
+ const base=Math.min(tier-132,height(x,z)-8),top=h+base
  const color=[0xd9bc92,0x883d32,0xb68452,0x65928c][(j+row+(s+1))%4]
+ // Mirror the flared terrace towers across the main avenue.
+ if((j===2||j===8||j===13)&&row===0||row>0&&(j+row)%5===2){
+ const floors=22
+ for(let n=0;n<floors;n++){
+ const f=n/(floors-1),y=base+h*n/floors
+ const cx=x+s*(15-27*Math.pow(2*f-1,2)),r=30+5*Math.cos(f*6.28)
+ part(root,round,0x185069,cx,y+h/floors*.5,z,r,h/floors,r*1.42)
+ part(root,round,0xffefcf,cx,y,z,r+3,2.4,r*1.42+3)
+ if(n%4===0)part(root,round,0x54865c,cx,y+1.8,z,r+2,1.4,r*1.42+2)
+ blocks.push({x:cx,z,r:r+3,rz:r*1.42+3,lo:y-1.2,y:y+h/floors})
+ }
+ part(root,round,gold,x-s*12,top,z,39,3,51)
+ blocks.push({x:x-s*12,z,r:39,rz:51,lo:top-1.5,y:top+1.5})
+ continue
+ }
  part(root,cube,color,x,base+h/2,z,w*2,h,depth)
  part(root,cube,rock,x,base-7,z,w*2,14,depth)
  part(root,cube,roof,x,top+2,z,w*2,4,depth)
@@ -168,6 +188,14 @@ export function citadel(scene){
  part(root,cube,roof,u,top+7,a,2,6,6)
  part(root,cube,gold,u,top+10,a,2.4,1,6)
  }
+ }
+ // Elevated wings project from the building, leaving room to fly below.
+ if((j+row)%4===1&&row>0){
+ const span=30+row*7,wingX=x-s*(w+span/2),wingY=tier+110+(j%3)*38
+ part(root,cube,color,wingX,wingY,z,span,38,62)
+ part(root,cube,gold,wingX,wingY+19,z,span+1,2,63)
+ part(root,cube,roof,wingX,wingY-19,z,span+1,2,63)
+ facades.push({x:wingX,z,w:span/2,d:31,lo:wingY-19,y:wingY+20})
  }
  // Offset street wings and setbacks leave a continuous route around the core.
  const wing=7+Math.floor(13*(1+Math.sin(phase*1.72)))
@@ -208,6 +236,19 @@ export function citadel(scene){
  for(let k=-5;k<=5;k++)part(root,cube,color,side,base+h/2,z+k*depth/11,.42,h,2)
  for(let k=-2;k<=2;k++)part(root,cube,rock,side,base+h/2,z+k*depth/5,.6,h,1.4)
  faceBatch=null
+ }
+ // Stepped crowns and lantern spires break up the street silhouette.
+ if((j+row+s+2)%3===0){
+ const extra=48+6*j
+ for(let n=0;n<4;n++){
+ const half=w*(.87-.16*n),a=top+5+n*extra/4
+ part(root,cube,color,x,a+extra/8,z,half*2,extra/4,depth*.67)
+ part(root,cube,gold,x,a+extra/4,z,half*2+1,2,depth*.68)
+ facades.push({x,z,w:half,d:depth*.335,lo:a,y:a+extra/4})
+ }
+ }else if(j%4===0){
+ tower(root,x,top+4,z,16,40+j*5)
+ blocks.push({x,z,r:16,lo:top+4,y:top+78+j*5})
  }
  // Staggered roof gardens above the transit decks.
  if(j%2===1){
@@ -267,6 +308,75 @@ export function citadel(scene){
  part(root,cube,gold,x,top-1,z,width+1,2,depth+1)
  part(root,cube,roof,x,lo+1,z,width+1,2,depth+1)
  }
+ // Three high passageways leave both street level and the roofs navigable.
+ for(const z of [-475,-1210,-1970]){
+ const y=rise(z)+246
+ for(const x of [-175,0,175]){
+ const span=x===0?124:98
+ part(root,cube,0x155369,x,y,z,span,33,38)
+ for(let k=-2;k<=2;k++)part(root,cube,k===-2?gold:stone,x,y+k*8,z,span+2,1.6,39)
+ blocks.push({bridge:true,x,z,w:span/2+1,d:20,lo:y-17,y:y+17})
+ }
+ }
+ // Sweeping roof canopies carried on slim pylons.
+ for(const side of [-1,1])for(const z of [-350,-1080,-1850,-2340]){
+ const x=side*430,y=rise(z)+325
+ for(let j=-7;j<=7;j++){
+ const u=x+j*9,a=y+17*Math.sin(j*.33)
+ part(root,cube,0xffe6ad,u,a,z,9.2,7,105)
+ part(root,cube,roof,u,a-4,z,9.2,2,103)
+ blocks.push({bridge:true,x:u,z,w:4.6,d:52.5,lo:a-5,y:a+3.5})
+ }
+ part(root,round,gold,x,y-70,z,11,140,11)
+ blocks.push({x,z,r:11,lo:y-140,y})
+ }
+ // Curving elevated ramps form two rising spiral routes around the districts.
+ for(const side of [-1,1])for(const start of [-720,-1550]){
+ const points=[]
+ for(let i=0;i<=96;i++){
+ const t=i/96,a=t*Math.PI*3,centerZ=start-420*t
+ points.push(new V(side*(160+50*Math.cos(a))+roadOffset(centerZ),rise(centerZ)+45+175*t,centerZ+40*Math.sin(a)))
+ }
+ for(let i=1;i<points.length;i++){
+ const a=points[i-1],b=points[i],mid=a.clone().add(b).multiplyScalar(.5)
+ const direction=b.clone().sub(a),length=direction.length()
+ const deck=new T.Mesh(new T.BoxGeometry(16,2,length+1),new T.MeshStandardMaterial({color:roof,metalness:.4,roughness:.45}))
+ deck.position.copy(mid);deck.quaternion.setFromUnitVectors(new V(0,0,1),direction.normalize());root.add(deck)
+ const box=new T.Box3().setFromObject(deck),c=box.getCenter(new V()),size=box.getSize(new V())
+ blocks.push({bridge:true,x:c.x,z:c.z,w:size.x/2,d:size.z/2,lo:box.min.y,y:box.max.y})
+ }
+ }
+ // A second skyline of stacked lanterns and open triangular gateways.
+ for(const side of [-1,1])for(let j=0;j<22;j++){
+ const z=-82-j*122,y=rise(z)-110,x=side*(728+23*Math.sin(j))
+ const h=185+j*12+82*Math.sin(j*4+side)
+ for(let k=0;k<3;k++){
+ const span=36-7*k,a=y+k*h/3
+ part(root,round,k===1?roof:rock,x,a+h/6,z,span,h/3,span)
+ for(let n=1;n<=5;n++)part(root,round,n===5?gold:stone,x,a+h*n/15,z,span+.5,1.6,span+.5)
+ blocks.push({x,z,r:span,lo:a,y:a+h/3})
+ }
+ if(j%3!==1)continue
+ const mid=side*870
+ for(const sign of [-1,1])for(let i=0;i<20;i++){
+ const cx=mid+sign*(95-5*i),base=y+i*21
+ part(root,cube,roof,cx,base+10.5,z,40,21,78)
+ part(root,cube,gold,cx,base+20,z,41,2,79)
+ for(const end of [-1,1])part(root,cube,stone,cx+end*16,base+10,z,2,21,79)
+ facades.push({x:cx,z,w:20,d:39,lo:base,y:base+21})
+ }
+ }
+ // Suspended grind rails leave the central chain lane clear.
+ for(const side of [-1,1])for(let i=0;i<6;i++){
+ const x=side*(i%2?142:128),z=-2540-i*108,y=375+42*((i+(side+1))%4)
+ part(root,cube,roof,x,y,z,15,48,82)
+ for(const off of [-23,0,23])part(root,cube,gold,x,y+off,z,15.6,1.4,83)
+ for(const off of [-26,26]){
+ part(root,round,rock,x,y-26,z+off,8,5,8)
+ part(root,round,0x55ffee,x,y-29,z+off,7,2,7)
+ }
+ facades.push({x,z,w:7.8,d:41,lo:y-24,y:y+24})
+ }
  // Outer districts wrap around the airborne arena.
  for(let j=0;j<26;j++){
  const a=j*Math.PI*2/26,x=470*Math.sin(a),z=-2830+470*Math.cos(a)
@@ -278,10 +388,16 @@ export function citadel(scene){
  function surface(p){
  let gap=Infinity,normal=new V(1,0,0)
  for(const b of facades){
- if(p.y>b.y||p.y<b.lo||Math.abs(p.z-b.z)>b.d)continue
- const dx=p.x-b.x,d=Math.abs(dx)-b.w
- if(d< -3)continue
- if(d<gap){gap=d;normal.x=Math.sign(dx)||1}
+ if(p.y>b.y||p.y<b.lo)continue
+ const dx=p.x-b.x,dz=p.z-b.z
+ if(Math.abs(dz)<=b.d+.5){
+ const d=Math.abs(dx)-b.w
+ if(d>=-2&&d<gap){gap=d;normal.set(Math.sign(dx)||1,0,0)}
+ }
+ if(Math.abs(dx)<=b.w+.5){
+ const d=Math.abs(dz)-b.d
+ if(d>=-2&&d<gap){gap=d;normal.set(0,0,Math.sign(dz)||1)}
+ }
  }
  return {gap,normal}
  }
@@ -290,7 +406,18 @@ export function citadel(scene){
  blocks.push({x:0,z:-2830,r:116,y:361,lo:254})
  part(castle,round,rock,0,0,0,56,16,56)
  part(castle,round,gold,0,7,0,57,3,57)
- for(let i=0;i<8;i++)tower(castle,42*Math.sin(i*Math.PI/4),7,42*Math.cos(i*Math.PI/4),10,32+10*(i%2))
+ const turrets=[]
+ for(const x of [-32,32])for(const z of [-32,32]){
+ const model=new T.Group();castle.add(model);model.position.set(x,7,z)
+ tower(model,0,0,0,12,41)
+ for(let k=0;k<8;k++){
+ const a=k*Math.PI/4
+ part(model,cube,gold,12*Math.sin(a),43,12*Math.cos(a),4,8,4)
+ }
+ const beacon=new T.Mesh(new T.OctahedronGeometry(6),new T.MeshBasicMaterial({color:0xff6c24,toneMapped:false}))
+ beacon.position.y=53;model.add(beacon)
+ turrets.push({model,position:new V(),castle:true,turret:true,beacon,hp:0,max:174,radius:15})
+ }
  tower(castle,0,6,0,22,76)
  const heart=new T.Mesh(new T.OctahedronGeometry(14),new T.MeshBasicMaterial({color:0xff5424,toneMapped:false}))
  castle.add(heart);heart.position.set(0,24,52)
@@ -394,19 +521,29 @@ export function citadel(scene){
  const anchor=castle.localToWorld(new V(side*43,36,14))
  if(c.cycle!==cycle){
  c.cycle=cycle;c.hit=false
- goal.copy(p).addScaledVector(v,1.5)
+ c.haul=returning&&!escaped&&castle.position.z< -180
+ if(c.haul){
+ goal.set(side*14,0,castle.position.z+150)
+ goal.y=goal.x**2+(goal.z+2830)**2<116**2?368:height(goal.x,goal.z)+7
+ }else goal.copy(p).addScaledVector(v,1.5)
  goal.sub(anchor).clampLength(0,420).add(anchor)
  }
  // Commit to the strike before the downswing so a late strafe clears it.
  ring.position.copy(goal);ring.visible=t<1.85
  ring.scale.setScalar(1+.15*Math.sin(17*t))
- if(ring.visible)chainWarning=true
+ if(ring.visible&&(!c.haul||goal.distanceTo(p)<100))chainWarning=true
  const fall=T.MathUtils.smootherstep(t,1.12,2.06),reel=T.MathUtils.smootherstep(t,2.35,5.1)
  const delta=goal.clone().sub(anchor),range=Math.hypot(delta.x,delta.z)
  const az=Math.atan2(delta.x,delta.z)+side*(1-T.MathUtils.smoothstep(t,0,1.45))*.8
  const pitch=T.MathUtils.lerp(1.22,Math.atan2(delta.y,range)-.48,fall)+reel*1.55
- const length=T.MathUtils.lerp(46,Math.min(440,delta.length()+20),T.MathUtils.smootherstep(t,0,1.22)*(1-reel))
+ let length=T.MathUtils.lerp(46,Math.min(440,delta.length()+20),T.MathUtils.smootherstep(t,0,1.22)*(1-reel))
  const dir=new V(Math.sin(az)*Math.cos(pitch),Math.sin(pitch),Math.cos(az)*Math.cos(pitch))
+ if(c.haul){
+ const lock=fall*(1-T.MathUtils.smootherstep(t,4.8,5.65))
+ const tip=dir.multiplyScalar(length).lerp(delta,lock)
+ length=tip.length();dir.normalize()
+ if(t>=2.06&&t-dt<2.06)launch(goal.clone(),.4)
+ }
  const n=links.count=Math.min(c.count,Math.ceil(length/7.2))
  for(let i=0;i<n;i++){
  const f=(i+.5)/n
@@ -423,28 +560,58 @@ export function citadel(scene){
  }
  const arrows=new T.InstancedMesh(new T.ConeGeometry(.54,7,5).rotateX(Math.PI/2),new T.MeshBasicMaterial({color:0x281628}),420)
  arrows.frustumCulled=false;root.add(arrows)
- const target={position:new V(),model:heart,castle:true,max:950}
- let returning,escaped,age,wait,aim=new V(),origin=new V(),time=0
+ const target={position:new V(),model:heart,castle:true,max:315,radius:14}
+ const dragon=wyrm(root,height,solid)
+ const sources=turrets.map(()=>new V())
+ let unleashed=false,volley=[]
+ const remaining=()=>turrets.filter(t=>t.hp>0)
+ const exposed=()=>escaped&&!remaining().length&&!unleashed
+ function damage(amount,part){
+ if(!part?.hp||part===target&&!exposed())return
+ part.hp=Math.max(0,part.hp-amount)
+ if(part.hp)return
+ part.model.visible=false
+ if(part===target){
+ unleashed=true;castle.visible=false;chainWarning=false;arrows.count=0
+ for(const c of chains)c.links.visible=c.weight.visible=c.ring.visible=false
+ dragon.emerge(castle.position)
+ }
+ }
+ let returning,escaped,age,wait,aim=new V(),time=0
  function reset(){
+ unleashed=false;dragon.reset();castle.visible=true
+ for(const t of turrets){t.hp=0;t.model.visible=true}
  returning=escaped=false;chainWarning=false;castle.scale.setScalar(1)
- for(const c of chains){c.cycle=-1;c.links.visible=c.weight.visible=c.ring.visible=false}
+ for(const c of chains){c.cycle=-1;c.haul=false;c.links.visible=c.weight.visible=c.ring.visible=false}
  root.visible=true;castle.rotation.y=0;castle.position.set(0,368,-2830);arrows.count=age=time=0;wait=3;target.hp=0;heart.visible=false
  }
+ // Only test the current street section, including overlapping bridge ends.
+ const sectors=new Map(),empty=[]
+ for(const b of [...facades,...blocks]){
+ const radius=b.d??b.rz??b.r
+ for(let i=Math.floor((b.z-radius-5)/96);i<=Math.floor((b.z+radius+5)/96);i++){
+ if(!sectors.has(i))sectors.set(i,[])
+ sectors.get(i).push(b)
+ }
+ }
+ const nearby=z=>sectors.get(Math.floor(z/96))??empty
  function solid(p){
- if(age){
+ if(age&&!unleashed){
  const h=(p.y-castle.position.y)/castle.scale.x,d=Math.hypot(p.x-castle.position.x,p.z-castle.position.z)/castle.scale.x
  if(h>=-8&&h<8&&d<55||h>=8&&h<81&&d<22)return true
  }
- return facades.some(b=>p.y<b.y&&p.y>b.lo&&Math.abs(p.x-b.x)<b.w&&Math.abs(p.z-b.z)<b.d)||blocks.some(b=>p.y<b.y&&p.y>b.lo&&(b.bridge?Math.abs(p.z-b.z)<b.d&&Math.abs(p.x-b.x)<b.w:Math.hypot(p.x-b.x,p.z-b.z)<b.r))
+ return nearby(p.z).some(b=>p.y<b.y&&p.y>b.lo&&(b.w?
+ Math.abs(p.z-b.z)<b.d&&Math.abs(p.x-b.x)<b.w:
+ ((p.x-b.x)/b.r)**2+((p.z-b.z)/(b.rz??b.r))**2<1))
  }
  function separate(p,v,pad=.85){
  let bounced=false
  for(let pass=0;pass<3;pass++){
- for(const b of [...facades,...blocks]){
- const w=b.w??b.r,d=b.d??b.r
+ for(const b of nearby(p.z)){
+ const w=b.w??b.r,d=b.d??b.rz??b.r
  if(Math.abs(p.x-b.x)>=w+pad||Math.abs(p.z-b.z)>=d+pad||p.y>=b.y+pad||p.y<=b.lo-pad)continue
  const x=p.x-b.x,z=p.z-b.z
- const faces=b.r&&!b.w?[[b.r+pad-Math.hypot(x,z),new V(x,0,z).normalize()], [b.y+pad-p.y,new V(0,1,0)],[p.y-b.lo+pad,new V(0,-1,0)]]:[
+ const faces=b.r&&!b.w?[[(1-Math.hypot(x/(w+pad),z/(d+pad)))*Math.min(w+pad,d+pad),new V(x/(w*w),0,z/(d*d)).normalize()], [b.y+pad-p.y,new V(0,1,0)],[p.y-b.lo+pad,new V(0,-1,0)]]:[
  [w+pad-Math.abs(x),new V(Math.sign(x)||1,0,0)],
  [d+pad-Math.abs(z),new V(0,0,Math.sign(z)||1)],
  [b.y+pad-p.y,new V(0,1,0)],[p.y-b.lo+pad,new V(0,-1,0)]]
@@ -456,7 +623,7 @@ export function citadel(scene){
  if(into<0){v.addScaledVector(n,-into+Math.min(12,Math.max(3,-into*.32)));bounced=true}
  }
  }
- if(age&&Math.abs(p.y-castle.position.y)<81*castle.scale.x&&Math.hypot(p.x-castle.position.x,p.z-castle.position.z)<56*castle.scale.x){
+ if(age&&!unleashed&&Math.abs(p.y-castle.position.y)<81*castle.scale.x&&Math.hypot(p.x-castle.position.x,p.z-castle.position.z)<56*castle.scale.x){
  const dx=p.clone().sub(castle.position),h=dx.y
  dx.y=0
  if(dx.lengthSq()<1)dx.x=1
@@ -467,41 +634,57 @@ export function citadel(scene){
  }
  return bounced
  }
- function tick(p,v,dt,hit,launch){
+ function tick(p,v,dt,hit,launch,lift=()=>{}){
+ if(unleashed){dragon.tick(p,v,dt,hit,launch,lift);return}
  if(!age&&p.z>-2460)return
- if(!age){target.hp=target.max;heart.visible=true;launch()}
+ if(!age){target.hp=target.max;for(const t of turrets)t.hp=t.max;launch(castle.position.clone())}
  age+=dt;wait-=dt
  const u=T.MathUtils.smootherstep(age,0,3)
- if(target.hp<=target.max*.75)returning=true
+ if(remaining().length<=2)returning=true
  if(!returning){
  castle.position.set(92*Math.sin(age*.46)*u,368+u*(65+20*Math.sin(age)), -2830+u*(80+52*Math.cos(age*.6)))
  }else{
  const z=castle.position.z
  const lead=z-p.z
- const rate=lead>315?0:lead>190?14:lead>50?23:39
+ // Pull only while a planted weight is under tension.
+ let pull=0
+ for(const c of chains)if(c.haul){
+ const phase=(age-1.5-(c.side===1?3:0))%6
+ if(phase>2.06&&phase<4.8)pull+=Math.sin((phase-2.06)*Math.PI/2.74)
+ }
+ const rate=(lead>315?0:lead>190?26:lead>50?48:65)*pull
  castle.position.z=Math.min(-180,z+dt*rate)
  const lane=T.MathUtils.smoothstep(z,-2730,-2540)
- castle.scale.setScalar(1-.26*lane)
+ castle.scale.setScalar(1-.33*lane)
  castle.position.x=T.MathUtils.damp(castle.position.x,Math.sin(age*.57)*7,2,dt)
  const overtake=1-T.MathUtils.smoothstep(Math.abs(lead),45,145)
- const cruise=rise(z)+84+39*Math.sin(z*.008)
- castle.position.y=T.MathUtils.damp(castle.position.y,Math.max(cruise,(p.y+46)*overtake),1.6,dt)
+ const cruise=rise(z)+83+16*Math.sin(z*.008)
+ castle.position.y=T.MathUtils.damp(castle.position.y,Math.min(rise(z)+99,Math.max(cruise,(p.y+46)*overtake)),1.6,dt)
  if(z>=-660&&p.z>=-880&&p.distanceTo(castle.position)<270)escaped=true
  }
- castle.rotation.y=Math.atan2(p.x-castle.position.x,p.z-castle.position.z)
+ castle.rotation.y=Math.atan2(p.x-castle.position.x,p.z-castle.position.z)+(exposed()?0:.7*Math.sin(age*.7))
+ for(const t of turrets){
+ t.beacon.rotation.y+=dt*2
+ t.beacon.scale.setScalar(1+Math.max(0,1-wait)*.6)
+ t.position.set(0,37,0);t.model.localToWorld(t.position)
+ }
+ heart.visible=exposed()
  heart.rotation.y+=dt*2;heart.getWorldPosition(target.position)
  chainWarning=false
  for(const c of chains)swing(c,p,v,dt,hit,launch)
- if(wait<=0){
- wait=4.7;time=0;aim.copy(p).addScaledVector(v,1.3);origin.copy(castle.position);origin.y+=55;arrows.count=420;launch()
+ if(wait<=0&&remaining().length){
+ volley=remaining()
+ wait=4.7;time=0;aim.copy(p).addScaledVector(v,1.3)
+ volley.forEach((t,i)=>sources[i].copy(t.position))
+ arrows.count=volley.length*105;launch(sources[0].clone())
  }
  if(!arrows.count)return
  time+=dt
  if(time>2.6){arrows.count=0;return}
- for(let i=0;i<420;i++){
- const a=(i%30-14.5),b=Math.floor(i/30)-6.5,t=Math.max(0,(time-(i%7)*.055)/1.3)
- const q=dummy.position.lerpVectors(origin,aim,t)
- q.x+=a*(2+3*t);q.y+=b*(2+3*t)+210*t*(1-t);q.z+=Math.sin(i*13)*12
+ for(let i=0;i<arrows.count;i++){
+ const a=(i%15-7),b=Math.floor(i%105/15)-3,t=Math.max(0,(time-(i%7)*.055)/1.3)
+ const q=dummy.position.lerpVectors(sources[Math.floor(i/105)],aim,t)
+ q.x+=a*(.45+5*t);q.y+=b*(.45+5*t)+210*t*(1-t);q.z+=Math.sin(i*13)*12*t
  dummy.scale.setScalar(1);dummy.lookAt(aim.x+a*5,aim.y+b*5-210*t*t,aim.z)
  dummy.updateMatrix();arrows.setMatrixAt(i,dummy.matrix)
  if(q.distanceToSquared(p)<8)hit()
@@ -509,12 +692,11 @@ export function citadel(scene){
  arrows.instanceMatrix.needsUpdate=true
  }
  return {target,root,visibility,reset,tick,solid,surface,separate,rise,height,
- get returning(){return returning},get vulnerable(){return escaped},
+ get arrowCount(){return arrows.count},get returning(){return returning},get vulnerable(){return escaped},
  get progress(){return T.MathUtils.clamp((castle.position.z+2700)/2040,0,1)},
- damage(amount){
- // Preserve the final quarter until the player catches the keep in the last district.
- const floor=escaped?0:target.max*.25
- target.hp=Math.max(floor,target.hp-amount)
- },
- get chainWarning(){return chainWarning},get warning(){return age&&wait<1.1},get active(){return age>0}}
+ damage,dragon,turrets,
+ get parts(){return unleashed?dragon.wings.filter(w=>w.hp):exposed()?[target]:remaining()},
+ get unleashed(){return unleashed},get exposed(){return exposed()},
+ get focus(){return unleashed?dragon.focus:castle.position},
+ get chainWarning(){return chainWarning},get warning(){return age&&!unleashed&&remaining().length&&wait<1.1},get active(){return age>0}}
 }

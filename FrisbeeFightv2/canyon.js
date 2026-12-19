@@ -53,6 +53,24 @@ export function wall(d,h,s){
  return center(d)+s*(width(d)+ledge+7*Math.sin(d*.038+s*4)+.002*y*y)
 }
 export const rim=(d,s)=>shelf(d)+151+71*(.18*Math.sin(d*.042+s)+.26*Math.sin(d*.017))
+// Match the rolling surface beyond each canyon lip.
+export function plateau(x,d,s){
+ const lip=wall(d,rim(d,s)-bed(d),s),offset=Math.max(0,(x-lip)*s)
+ const blend=T.MathUtils.smoothstep(offset,0,195)
+ const ridges=26*Math.sin(.011*d+.012*x)+34*Math.cos(.014*d-.017*x)+11*Math.cos(.04*d+.033*x)
+ return T.MathUtils.lerp(rim(d,s),shelf(d)+146+ridges,blend)+T.MathUtils.smoothstep(offset,220,950)*140
+}
+export function boundaryWind(p,v,dt){
+ const d=-p.z
+ for(const s of [-1,1]){
+ const edge=wall(d,rim(d,s)-bed(d),s)
+ const outside=(p.x-edge)*s
+ // A broad, increasing crosswind permits exploration over the lip.
+ const strength=T.MathUtils.smoothstep(outside,250,1150)
+ if(strength>0)v.x-=s*dt*strength*(85+Math.max(0,s*v.x)*2.5)
+ if(outside>1500){p.x=edge+s*1500;v.x=-s*Math.abs(v.x)*.4}
+ }
+}
 export const ventCenter=d=>100+172*Math.round((d-100)/172)
 export const vent=d=>d>135&&!lakeAt(d)&&Math.abs(d-ventCenter(d))<19
 export function landscape(root){

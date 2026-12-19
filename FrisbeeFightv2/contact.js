@@ -1,5 +1,5 @@
 ﻿import * as T from 'three'
-import {alpine,bed,wall,rim} from './canyon.js'
+import {alpine,bed,wall,rim,plateau} from './canyon.js'
 import {elevation} from './range.js'
 import {profiles} from './hull.js'
 
@@ -10,6 +10,10 @@ export function terrainHit(a,b){
  function gap(t){
  const x=a.x+dx*t,d=-a.z-dz*t,y=a.y+dy*t
  if(alpine)return y-elevation(x,d)
+ for(const side of [-1,1]){
+ const lip=wall(d,rim(d,side)-bed(d),side)
+ if((x-lip)*side>0&&y<plateau(x,d,side))return -1
+ }
  const h=y-bed(d)
  return Math.min(h,...[-1,1].map(s=>Math.max(y-rim(d,s),s*(wall(d,h,s)-x))))
  }

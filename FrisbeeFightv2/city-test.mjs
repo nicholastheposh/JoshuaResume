@@ -136,7 +136,7 @@ try{
  window.salvoCheck=()=>{
  restartLevel();menu.hidden=true
  p.set(0,city.rise(-300)+65,-300)
- cityGuard.tick(p,air.v,.02,cityFire)
+ for(let i=0;i<110;i++)cityGuard.tick(p,air.v,.02,cityFire)
  const target=cityGuard.units.find(u=>u.hp>0)
  target.position.copy(p);target.position.z-=145
  const intervals=[]
@@ -167,7 +167,7 @@ try{
  restartLevel()
  const check=(ok,msg)=>{if(!ok)throw Error(msg)}
  p.set(0,city.rise(-300)+65,-300)
- cityGuard.tick(p,air.v,.02,cityFire)
+ for(let i=0;i<200;i++)cityGuard.tick(p,air.v,.02,cityFire)
  check(cityGuard.units.filter(u=>u.hp>0).length>=5,'defense spawn')
  clear();inv=roll=0;air.v.set(0,0,0)
  const shooter=cityGuard.units.find(u=>u.kind==='fighter'&&u.hp)
@@ -177,7 +177,7 @@ try{
  for(let i=0;i<100&&shots.length;i++)combat(1/120,false)
  }
  check(air.down&&lift===0,'city fire must cause stall')
- restartLevel();p.set(0,city.rise(-300)+65,-300);cityGuard.tick(p,air.v,.02,cityFire)
+ restartLevel();p.set(0,city.rise(-300)+65,-300);for(let i=0;i<110;i++)cityGuard.tick(p,air.v,.02,cityFire)
  const target=cityGuard.units.find(u=>u.hp>0)
  const count=cityGuard.units.filter(u=>u.hp>0&&u.position.distanceTo(p)<=tune.missile.range).length
  activatePower('salvo');check(stormQueue.length===count*32,'storm salvo count')
@@ -251,7 +251,17 @@ try{
  }
  if(!strikes(false)||strikes(true))throw Error('chain tracking')
  
- city.damage(5000)
+ if(city.parts.length!==4||city.arrowCount!==420)throw Error('missing parapets')
+ for(const t of city.parts.slice(0,1)){
+ t.hp=1;shoot(false,true,0,20,0,0,0,t)
+ shots.at(-1).m.position.copy(t.position);combat(.001,false)
+ if(t.hp||t.model.visible)throw Error('parapet missed')
+ }
+ for(let i=0;i<220;i++)city.tick(stationary,zero,1/60,()=>{},()=>{})
+ if(city.arrowCount!==315)throw Error('destroyed parapet fired')
+ city.damage(5000,city.target)
+ if(city.target.hp!==city.target.max)throw Error('unshielded core')
+ city.damage(5000,city.parts[0])
  if(!city.target.hp)throw Error('early kill')
  for(let i=0;i<600;i++)city.tick(stationary,zero,1/30,()=>{},()=>{})
  if(!city.returning||city.vulnerable)throw Error('chase required')
@@ -260,11 +270,33 @@ try{
  city.tick(p,zero,1/30,()=>{},()=>{})
  }
  if(!city.vulnerable||p.z< -880)throw Error('no chase finish')
+ for(const t of city.parts)city.damage(5000,t)
+ city.tick(p,zero,1/30,()=>{},()=>{})
+ if(!city.exposed)throw Error('shield stuck')
  city.target.hp=1
  shoot(false,true,0,20,0,0,0,city.target)
  shots.at(-1).m.position.copy(city.target.position)
  combat(.01,false)
- if(menu.hidden||city.target.hp>0)throw Error('victory')
+ if(!menu.hidden||!city.unleashed||city.parts.length!==6)throw Error('dragon reveal')
+ p.set(0,95,-180);air.v.set(0,0,-20);inv=99
+ const cues=new Set()
+ for(let i=0;i<390;i++){
+ city.tick(p,zero,1/60,()=>{},()=>{})
+ cues.add(city.dragon.warning)
+ }
+ if(!cues.has('NAPALM')||!cues.has('FIREBALLS'))throw Error('dragon attacks')
+ render(.016)
+ }
+ window.endWyrm=()=>{
+ for(const w of city.parts){
+ if(city.dragon.done)throw Error('early victory')
+ w.hp=1;shoot(false,true,0,20,0,0,0,w)
+ shots.at(-1).m.position.copy(w.position)
+ combat(.001,false)
+ if(w.hp)throw Error('wing missed '+w.position.toArray())
+ }
+ for(let i=0;i<230&&menu.hidden;i++)update(1/120)
+ if(menu.hidden||!menu.innerText.includes('WYRM'))throw Error('victory')
  }
  render(0)`})
  })
@@ -294,6 +326,8 @@ try{
  await page.evaluate(()=>window.stages.next())
  await page.screenshot({path:'citadel-check.jpg'})
  await page.evaluate(()=>window.finish())
+ await page.screenshot({path:'wyrm-check.jpg'})
+ await page.evaluate(()=>window.endWyrm())
  await page.evaluate(()=>window.salvoCheck())
  await page.screenshot({path:'salvo-check.jpg'})
  await page.evaluate(()=>window.chaseCheck())

@@ -7,7 +7,21 @@ const V=T.Vector3
 export function cityDefense(root,city){
  const units=[],template=disk(true)
  template.removeFromParent()
- let next=0,active=-1,warning=0
+ let next=0,active=-1,warning=0,arrival=0
+ const carrier=new T.Group();root.add(carrier);carrier.visible=false
+ const dark=new T.MeshStandardMaterial({color:0x293844,metalness:.55,roughness:.5})
+ const brass=new T.MeshStandardMaterial({color:0xc9984b,metalness:.7,roughness:.35})
+ function hull(geo,mat,x,y,z){const m=new T.Mesh(geo,mat);m.position.set(x,y,z);carrier.add(m);return m}
+ hull(new T.BoxGeometry(46,16,74),dark,0,0,0)
+ hull(new T.BoxGeometry(50,3,78),brass,0,9,0)
+ for(const x of [-19,19])for(const z of [-27,27]){
+ hull(new T.CylinderGeometry(6,7,22,8),dark,x,18,z)
+ hull(new T.ConeGeometry(8,11,8),brass,x,34,z)
+ }
+ hull(new T.BoxGeometry(18,19,26),dark,0,19,0)
+ for(const x of [-19,19])for(const z of [-27,27])hull(new T.BoxGeometry(4,5,4),brass,x,30,z)
+ const arrivalPoint=new V()
+
  // Squadrons enter the avenue from cross streets, at different elevations.
  for(let i=0;i<10;i++){
  const sector=235+i*225
@@ -24,7 +38,7 @@ export function cityDefense(root,city){
  }
  const draw=fleetInstances(root,template,units.filter(u=>!u.bike),1)
  function reset(){
- next=warning=0;active=-1
+ next=warning=arrival=0;active=-1;carrier.visible=false
  for(const u of units){u.hp=0;u.used=u.dead=false;u.entry=null;u.model.visible=false}
  }
  function clearPath(a,b){
@@ -38,36 +52,34 @@ export function cityDefense(root,city){
  function tick(p,velocity,dt,fire,pressure=false){
  const distance=next<10?235+next*225+p.z:Infinity
  warning=active<0&&distance<=440&&distance>195?distance:0
- if(active<0&&distance<=195){active=next;next++;warning=0}
+ if(active<0&&distance<=340){
+ active=next;next++;warning=0;arrival=0
+ arrivalPoint.set(p.x,Math.max(p.y+260,city.height(p.x,p.z-330)+290),p.z-360)
+ carrier.position.copy(arrivalPoint);carrier.visible=true
+ }
+ if(active>=0){
+ arrival+=dt
+ const dest=new V(p.x,Math.max(p.y+135,city.height(p.x,p.z-200)+170),p.z-220)
+ carrier.position.lerp(dest,1-Math.exp(-dt*.45))
+ carrier.rotation.z=.06*Math.sin(arrival)
+ if(arrival>7)carrier.visible=false
+ }
  for(const u of units){
  if(u.wave!==active||u.dead)continue
  if(!u.hp){
- if(u.used)continue
+ if(u.used||arrival<1.6+u.slot*.38)continue
  const z=Math.min(p.z-35,-u.sector-44)-u.slot*14
  const lane=city.rise(z)
  // A high-side approach gives bikes a clear entry even where the lower street ends.
- u.position.set(u.side*(40+u.slot*2),Math.max(lane+74,p.y+18+u.slot*7),z)
- if(city.solid(u.position)){u.position.x=u.side*26;u.position.y=Math.max(p.y+30,lane+88)}
- if(u.bike){
- // Search nearby side streets for a clear crossing into the main avenue.
- for(let offset=0;offset<=160&&!u.entry;offset+=8){
- for(const sign of [-1,1]){
- const entranceZ=z+offset*sign
- const y=Math.max(p.y+12,city.height(0,entranceZ)+45)
- const side=new V(u.side*143,y,entranceZ),mouth=new V(u.side*19,y,entranceZ)
- if(!city.solid(side)&&!city.solid(mouth)&&clearPath(side,mouth)){
- u.position.copy(side);u.entry=mouth;break
- }
- }
- }
- if(!u.entry)u.entry=new V(u.side*12,u.position.y,u.position.z)
- }
+ u.position.copy(carrier.position).add(new V((u.slot-3)*5,-15,0))
+ u.entry=new V(p.x+u.side*(20+u.slot*3),Math.max(lane+74,p.y+24),z)
+ if(city.solid(u.position))u.position.y+=45
  if(city.solid(u.position))continue
  u.catches=0;u.hp=u.max=u.kind==='fighter'?tune.fighter.hp:u.bike?tune.bike.hp:tune.drone.hp
  u.model.visible=true;u.used=true;u.velocity.set(-u.side*9,0,0);u.cool=.5+u.slot*.23;u.age=0
  }
  const q=u.position,distance=q.distanceTo(p)
- if(distance>950){u.hp=0;u.used=false;u.entry=null;u.model.visible=false;continue}
+ if(distance>1200){u.hp=0;u.used=false;u.entry=null;u.model.visible=false;continue}
  u.age+=dt;u.cool-=dt*(pressure?1.15:1)
  const ahead=p.clone().addScaledVector(velocity,u.kind==='fighter'?.28:0)
  const delta=q.clone().sub(ahead),dir=delta.clone().setY(0).normalize()
@@ -81,11 +93,16 @@ export function cityDefense(root,city){
  if(q.distanceTo(u.entry)<5)u.entry=null
  else desired.copy(u.entry).sub(q).clampLength(0,tune.bike.speed)
  }
- const probe=q.clone().addScaledVector(desired,.5)
- if(city.solid(probe)){
- desired.x=T.MathUtils.clamp(-q.x*1.6,-25,25)
- desired.z*=.35
- desired.y=Math.max(desired.y,10)
+ const probe=q.clone().addScaledVector(desired,.8)
+ if(city.solid(probe)||!clearPath(q,p)){
+ const candidates=[new V(1,0,0),new V(-1,0,0),new V(0,1,0),new V(0,0,1),new V(0,0,-1)]
+ let best=-Infinity
+ for(const dir of candidates){
+ const waypoint=q.clone().addScaledVector(dir,32)
+ if(city.solid(waypoint)||!clearPath(q,waypoint))continue
+ const score=-waypoint.distanceTo(p)+(clearPath(waypoint,p)?100:0)
+ if(score>best){best=score;desired.copy(dir).multiplyScalar(32)}
+ }
  }
  const speed=u.bike?tune.bike.speed:u.kind==='fighter'?tune.fighter.speed+12:35
  u.velocity.lerp(desired.clampLength(0,speed),1-Math.exp(-dt*3))

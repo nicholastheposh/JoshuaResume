@@ -158,7 +158,7 @@ function switchGun(step=1){
 }
 function selectTarget(){
  let best=.82,target=null
- const pool=stage===3?[city.target,...cityGuard.units,...cityRaid.units]:boss.active?boss.guns:[e,ambushMate,...ships.raiders,...targets,...mountainside.drones]
+ const pool=stage===3?[...city.parts,...cityGuard.units,...cityRaid.units]:boss.active?boss.guns:[e,ambushMate,...ships.raiders,...targets,...mountainside.drones]
  for(const obj of pool){
  if(!obj||!obj.hp||obj.skip||obj.visible===false||obj.model?.visible===false||obj.gun&&!boss.visible(obj,p))continue
  const delta=obj.position.clone().sub(p)
@@ -636,7 +636,7 @@ function beginCity(){
 function clearLevel(){
  if(alpine){
  citySave={primary,level,xp,power,side,vert,kills,stats:{...stats},gear:[...gear]}
- panel('III / THE FLOATING CITY','PASS<br><em>CLEAR</em>','14 MISSILES UNLOCKED / Break the flying castle heart.',[['Enter city','Launch']],beginCity)
+ panel('III / THE FLOATING CITY','PASS<br><em>CLEAR</em>','14 MISSILES UNLOCKED / Silence the four arrow towers and chase the citadel.',[['Enter city','Launch']],beginCity)
  return
  }
  chooseReward('GILDED CANYON &nbsp; / &nbsp; '+kills+' KILLS')
@@ -760,7 +760,7 @@ function hudSettings(back){
  }
 }
 function pause(){if(drill)return panel('PRACTICE',drill.toUpperCase(),'T resets the attempt. ~ opens the workshop.',[['Resume','Esc'],['Change drill','Test range'],['Flight workshop','Edit enemy stats'],['Settings','Camera & controls'],['Exit practice','Main menu']],i=>{if(i===1)training();if(i===2)editFlight();if(i===3)settings(pause);if(i===4)start()})
- panel('FLIGHT MANUAL','PAUSED','Mouse look · W / S thrust · A / D strafe · Space lift · C dive<br>F / wheel cycle primary · LMB fire · Hold RMB to lock, release to launch · Q / E dodge<br>Xbox · Left stick move · Right stick aim · A lift · X dive · L3 boost<br>RT fire · LT lock / release missiles · LB / RB dodge · Y weapon<br>Duels — mouse aim + LMB or right stick to aim and fire / strike · B / R break away<br>D-pad ↑ / ↓ menu · A select · B back · Menu pause<br>Upgrades — LB / RB or D-pad ← / → highlight · ↑ confirm · click a card with the mouse<br>~ Open flight workshop', [['Resume','Esc'],['Settings','Controls'],['Restart','New run']],i=>{if(i===1)settings(pause);if(i===2)start()})}
+ panel('FLIGHT MANUAL','PAUSED','Mouse look · W / S thrust · A / D strafe · Space lift · C dive<br>F / wheel cycle primary · LMB fire · Hold RMB to lock, release to launch · Q / E dodge<br>Xbox · Left stick move · Right stick aim · A lift · X dive · L3 boost<br>RT fire · LT lock / release missiles · LB / RB dodge · LT dodge in melee · Y weapon<br>Duels — mouse aim + LMB or right stick to aim and fire / strike · B / R break away<br>D-pad ↑ / ↓ menu · A select · B back · Menu pause<br>Upgrades — LB / RB or D-pad ← / → highlight · ↑ confirm · click a card with the mouse<br>~ Open flight workshop', [['Resume','Esc'],['Settings','Controls'],['Restart','New run']],i=>{if(i===1)settings(pause);if(i===2)start()})}
 onkeydown=a=>{
  useMouse()
  let k=a.key.toLowerCase()
@@ -915,6 +915,7 @@ function updateGamepad(){
  if(pressed[xbox.y])switchGun()
  if(pressed[xbox.back]&&drill){practice();return}
  if(!offer&&pressed[xbox.lb])tap.q=true
+ if(!offer&&mode==='close'&&pressed[xbox.lt])tap.dodge=true
  if(!offer&&pressed[xbox.rb])tap.e=true
  if(pressed[xbox.a]&&!padMenuBlocked)tap[' ']=true
  if(pressed[xbox.ls]&&!duelMode)tap.shift=true
@@ -1146,7 +1147,7 @@ function cityFire(unit){
  if(kind==='wings'){
  air.wings=6;air.down=false;restoreLift(.24);say('ANGEL WINGS  /  FREE FLIGHT');sound(720,.5,1500)
  }else{
- const enemies=(stage===3?[city.target,...cityGuard.units]:[e,ambushMate,...targets,...ships.raiders,...mountainside.drones,...(boss.active?boss.guns:[])]).filter(t=>t?.hp>0&&t.visible!==false&&t.model?.visible!==false&&t.position.distanceTo(p)<=tune.missile.range)
+ const enemies=(stage===3?[...city.parts,...cityGuard.units]:[e,ambushMate,...targets,...ships.raiders,...mountainside.drones,...(boss.active?boss.guns:[])]).filter(t=>t?.hp>0&&t.visible!==false&&t.model?.visible!==false&&t.position.distanceTo(p)<=tune.missile.range)
  if(!enemies.length){if(!stormArmed){say('MISSILE STORM  /  READY');stormArmed=6}return}
  enemies.sort((a,b)=>a.position.distanceToSquared(p)-b.position.distanceToSquared(p))
  // Thirty-two rockets for each enemy in range. Launch in small waves.
@@ -1411,7 +1412,7 @@ function combat(dt,armed=true){
  })
  const gun=boss.active&&!b.bad&&boss.guns.find(g=>boss.visible(g,before)&&near(g.position).distanceTo(g.position)<11+extra)
  const escort=alpine&&!b.bad&&mode==='flight'&&mountainside.drones.find(o=>o.hp&&near(o.position).distanceTo(o.position)<3)
- const victim=stage===3&&!b.bad?([city.target,...cityGuard.units,...cityRaid.units].find(t=>t.hp>0&&near(t.position).distanceTo(t.position)<(t.castle?14:t.bomber?9:t.bike?5:2.5)+extra)):!b.bad&&mode==='flight'&&targets.find(t=>t.hp>0&&t.model.visible&&near(t.position).distanceTo(t.position)<(t.guard?10:t.bomber?9:5.5)+extra)
+ const victim=stage===3&&!b.bad?([...city.parts,...cityGuard.units,...cityRaid.units].find(t=>t.hp>0&&near(t.position).distanceTo(t.position)<(t.castle?t.radius:t.bomber?9:t.bike?5:2.5)+extra)):!b.bad&&mode==='flight'&&targets.find(t=>t.hp>0&&t.model.visible&&near(t.position).distanceTo(t.position)<(t.guard?10:t.bomber?9:5.5)+extra)
  const wingman=!b.bad&&mode==='flight'&&ambushMate?.hp>0&&near(ambushMate.position).distanceTo(ambushMate.position)<1.5+extra?ambushMate:null
  if(victim?.bike&&b.homing&&catchesRocket(victim)){
  scene.remove(b.m);b.m=projectile('hostile',victim.position);scene.add(b.m)
@@ -1448,12 +1449,17 @@ function combat(dt,armed=true){
  say('MELEE FLANKER DOWN')
  }
  }else if(victim){
- if(victim.castle)city.damage(damage*power)
+ if(victim.castle)city.damage(damage*power,victim)
  else victim.hp=Math.max(0,victim.hp-damage*power)
  if(!victim.hp){
  if(victim.castle){
- burst(victim.position,100);impact(1)
- panel('III / THE FLOATING CITY','CITADEL<br><em>FALLEN</em>','The sky is clear, Disc Raider.',[['New run','Board train']],start);return
+ const core=victim===city.target
+ burst(victim.position,core?160:55);impact(core?1:.6)
+ sound(core?64:118,core?1.6:.42,24,victim.position)
+ killLift(core?.6:.14)
+ if(balloon===victim)balloon=null
+ say(core?'THE EMBER WYRM  /  BREAK SIX WINGS':victim.wing?'WING SEVERED':'PARAPET DESTROYED')
+ continue
  }
  if(victim.cityUnit){
  if(victim.bomber)debris.disc(victim.model,b.v,2.6)
@@ -1649,11 +1655,17 @@ function duel(dt,x,y){
  rival.step(r,seek?(p.x-r.x-side*space)*.3:0,seek&&combo<=0?(preferred-r.y)*.4:0,dt,false,tune.fighter.step*(e.rammer?tune.rammer.skill:1))
  const contact=roll<=0&&!(inv>0&&rival.active&&!pilot.active)?collide(pilot,rival,p,r):null
  if(contact?.strike){
- const {own,equal,force}=contact
+ const {own,equal,mutual,force}=contact
  impact(force/25)
  p.wind=r.wind=null
- if(equal){
- strikeFrame('EVEN CLASH   /   NO DAMAGE',amber,p.clone().lerp(r,.5));burst(p,55);energy=Math.min(100,energy+13)
+ if(mutual){
+ const dealt=Math.round((11+force*1.15+pilot.drop*5)*stats.strike*tune.duel.damage)
+ e.hp-=dealt;score+=dealt
+ hurt(Math.round((9+force*.82+rival.drop*2)*tune.fighter.melee*(e.rammer?tune.rammer.skill:1)))
+ if(mode==='flight'||!menu.hidden)return
+ strikeFrame('DOUBLE HIT  /  REPELLED',amber,p.clone().lerp(r,.5));burst(p,55)
+ if(e.hp<=0){reward();return}
+ change('range');enemyFire=.65;return
  }else if(own){
  burst(r,Math.round(11+force));energy=Math.min(100,energy+44)
  const dealt=pilot.counter?tune.duel.counter:Math.round((11+force*1.15+pilot.drop*5)*stats.strike*tune.duel.damage)
@@ -1687,7 +1699,7 @@ function duel(dt,x,y){
  return
  }
  if(e.rammer&&!keys.r&&time>.65&&dist(p,r)<2){change('close');enemyFire=.5;return}
- if(!drill&&!keys.r&&Math.hypot(p.x,p.y-4.5)<1.7){
+ if(!drill&&!keys.r&&rangeGuard<=0&&dist(p,r)<2.4&&Math.hypot(p.x,p.y-4.5)<1.7){
  if(ready()){slamStart={p:p.clone(),r:r.clone()};change('slam');return}
  if(time>.65){change('close');enemyFire=.95;return}
  }
@@ -1809,11 +1821,17 @@ function update(dt){
  pulses.push({v:q,born:run,tint:amber,duration:.4,size:55})
  if(p.distanceTo(q)<tune.bomber.radius&&(p.y-q.y)<30&&roll<=0)hurt(tune.bomber.bomb)
  })
- city.tick(p,air.v,dt,chain=>{
+ city.tick(p,air.v,dt,attack=>{
  if(roll>0||inv>0)return
- hurt(chain?19:11)
- if(chain){air.v.y=Math.min(-32,air.v.y-28);impact(.9);say('CHAIN STRIKE')}
- },point=>{impact(.5);burst(point||city.target.position,54);sound(85,.55,26,point||city.target.position)})
+ hurt(attack==='bite'?24:attack==='fire'?18:attack?19:11)
+ if(attack===true){air.v.y=Math.min(-32,air.v.y-28);impact(.9);say('CHAIN STRIKE')}
+ },(point,scale=1)=>{
+ impact(.45*scale);burst(point,Math.round(48*scale),false);sound(85,.55,26,point)
+ },()=>{saveLift(tune.bomber.thermal/100);say('FIRE UPDRAFT')})
+ if(city.unleashed&&!city.parts.length)inv=2
+ if(city.unleashed&&city.dragon.done){
+ panel('III / THE FLOATING CITY','WYRM<br><em>FALLEN</em>','Six wings broken. The sky is clear, Disc Raider.',[['New run','Board train']],start);return
+ }
  }else{
  hazards.tick(dt,p,()=>{if(roll<=0)hurt(tune.bomber.bomb)})
  if((!drill||drill===drills[2]||drill===drills[6])&&!boss.active&&!(alpine&&summit.active))raid.tick(p,air,dt,n=>{if(roll<=0)hurt(n)},v=>{
@@ -1921,7 +1939,7 @@ function update(dt){
  }
  if(stage===3){
  city.separate(p,air.v)
- if(city.active&&p.distanceTo(city.target.position)<16){air.v.copy(p).sub(city.target.position).normalize().multiplyScalar(42);hurt(12)}
+ if(city.exposed&&p.distanceTo(city.target.position)<16){air.v.copy(p).sub(city.target.position).normalize().multiplyScalar(42);hurt(12)}
  combat(dt,false);return
  }
  if(alpine&&summit.barrier(p,air)){clearLevel();return}
@@ -2068,9 +2086,9 @@ function activeHazardWarnings(flight,visibleShots){
    }
   }else if(miss<(flight?8:1.1)&&t<1.8)fireTime=Math.min(fireTime,t)
  }
- if(missileTime<Infinity)add(95,'MISSILE INBOUND','DODGE '+dodge+'  /  CHANGE DIRECTION',true,missileTime/2.8)
- if(pirateTime<Infinity)add(82,'PIRATE ROCKET SALVO','STRAFE OR DODGE '+dodge,pirateTime<1.2,pirateTime/2.8)
- if(fireTime<Infinity)add(79,'INCOMING ROUNDS','CHANGE COURSE OR DODGE '+dodge,fireTime<.8,fireTime/1.8)
+ if(missileTime<Infinity)add(120,'MISSILE INBOUND','DODGE '+dodge+'  /  CHANGE DIRECTION',true,missileTime/2.8)
+ if(pirateTime<Infinity)add(pirateTime<1.5?115:90,'PIRATE ROCKET SALVO','STRAFE OR DODGE '+dodge,pirateTime<1.2,pirateTime/2.8)
+ if(fireTime<Infinity)add(fireTime<.8?112:79,'INCOMING ROUNDS','CHANGE COURSE OR DODGE '+dodge,fireTime<.8,fireTime/1.8)
  if(!flight)return notices.sort((a,b)=>b.priority-a.priority)
  const floor=stage===3?city.height(p.x,p.z):alpine?elevation(p.x,-p.z):bed(-p.z)
  const altitude=p.y-floor
@@ -2089,22 +2107,16 @@ function activeHazardWarnings(flight,visibleShots){
   const collision=stage===3?[.25,.5,.75,1].some(t=>city.solid(p.clone().lerp(end,t))):terrainHit(p,end)
   if(collision&&fallTime>=2.3)add(80,'TERRAIN AHEAD','TURN OR LINE UP A GRIND',true)
  }
- if(boss.warning)add(101,'BOSS AIR BLAST','BREAK AWAY FROM THE SHIP',true,boss.warning/.7)
- if(stage===3&&city.chainWarning)add(105,'CHAIN SLAM','STRAFE OUT OF THE SWING',true)
+ if(boss.warning)add(113,'BOSS AIR BLAST','BREAK AWAY FROM THE SHIP',true,boss.warning/.7)
+ if(stage===3&&city.unleashed&&city.dragon.warning)add(114,city.dragon.warning,city.dragon.warning==='NAPALM'?'CLEAR THE BURN RING':'DODGE '+dodge,true)
+ if(stage===3&&city.chainWarning)add(117,'CHAIN SLAM','STRAFE OUT OF THE SWING',true)
  if(stage===3&&city.warning)add(92,'ARROW STORM','BREAK AWAY FROM THE VOLLEY',true)
  if(alpine&&[...mountainside.yeti,...summit.guards].some(a=>a.hp&&a.leap&&!a.leap.hit&&a.position.distanceTo(p)<220))
-  add(98,'YETI LEAP','BREAK SIDEWAYS  /  DODGE '+dodge,true)
+  add(116,'YETI LEAP','BREAK SIDEWAYS  /  DODGE '+dodge,true)
  if(raid.warning)add(91,raid.target.napalm?'NAPALM RUN INCOMING':'BOMBERS INCOMING',
   'STRAFE CLEAR  /  '+raid.warning.toFixed(1)+'S TO RELEASE',true,raid.warning/raid.duration)
  if(raid.fire>0)add(86,'BURNING NAPALM','CLIMB ABOVE THE FIRE AND SMOKE',true)
- const bombNear=[...raid.bombs,...cityRaid.bombs].some(b=>b.shell.visible&&
-  Math.hypot(b.ring.position.x-p.x,b.ring.position.z-p.z)<Math.min(105,tune.bomber.radius)&&p.y-b.ring.position.y<50)
- if(bombNear)add(99,'BOMB IMPACT ZONE','CLIMB ABOVE THE BLAST OR STRAFE',true)
- if(hazards.hazards.some(a=>a.velocity&&Math.hypot(a.m.position.x-p.x,a.m.position.z-p.z)<65&&a.m.position.y>p.y-15))
-  add(94,'BOMBS DROPPING','MOVE OUT OF THE ATTACK COLUMN',true)
- if(hazards.hazards.some(a=>!a.velocity&&Math.hypot(a.m.position.x-p.x,a.m.position.z-p.z)<25&&Math.abs(a.m.position.y-p.y)<75))
-  add(98,'EXPLOSION COLUMN','STRAFE CLEAR',true)
- if(stage===1&&!boss.active&&lakes.some(d=>-p.z>=d-280&&-p.z<=d+lakeLength))
+ if(stage===1&&!boss.active&&lakes.some(d=>-p.z>=d-420&&-p.z<=d+lakeLength))
   add(66,'DOWNDRAFT LAKE','STICK TO THE SHIPS  /  GRIND TO CROSS')
  if(state.downdraft>.12)add(85,'WALL DOWNDRAFT','STEER TOWARD THE FREIGHTER',true)
  if(alpine&&air.snow>.4)add(57,'SNOWDRIFT','AERO LIFT REDUCED  /  MOVE CLEAR')
@@ -2563,8 +2575,14 @@ function render(dt){
  }
  }
  }
- pilotHUD(g,W,H,preferences.hud,{stageText,progress,xpText,xp:(xp-(level-1)*100)/100,lift:lift/liftCapacity,boost:flight?boost/tank:energy/100,slots:recoveryCapacity(),reserve,flight,air:air.airspeed,ground:air.groundSpeed})
+ const focusHud=flight&&!(stage===3&&city.active)&&!offer&&!reveal&&(air.grip&&air.v.length()>air.limit*.85||!e&&!ambushMate&&!ships.raiders.some(r=>r.hp&&r.position.distanceTo(p)<300)&&!targets.some(t=>t.hp&&t.model?.visible&&t.position.distanceTo(p)<300)&&!cityGuard.units.some(t=>t.hp&&t.position.distanceTo(p)<300)&&![...mountainside.drones,...cityRaid.units].some(t=>t.hp&&t.position.distanceTo(p)<300)&&kills>0)
+ if(focusHud){
+ g.save();g.translate(-12,H-150);g.scale(1.45,1.45)
+ pilotHUD(g,920,250,preferences.hud,{lift:lift/liftCapacity,boost:boost/tank,slots:recoveryCapacity(),reserve,flight:true,air:air.airspeed,ground:air.groundSpeed})
+ g.restore()
+ }else pilotHUD(g,W,H,preferences.hud,{stageText,progress,xpText,xp:(xp-(level-1)*100)/100,lift:lift/liftCapacity,boost:flight?boost/tank:energy/100,slots:recoveryCapacity(),reserve,flight,air:air.airspeed,ground:air.groundSpeed})
  if(!flight)label(Math.round(speed)+' m/s',W-20,H-20,amber,19,'right')
+ if(!focusHud){
  if(mode==='close'&&e){
  for(const [disc,body,color] of [[p,pilot,ice],[e.position,rival,red]]){
  const [cx,cy]=project(disc)
@@ -2610,19 +2628,42 @@ function render(dt){
  label(u.kind==='bike'?'OUTRIDER':u.kind.toUpperCase(),x,y-33,amber,11)
  }
  if(city.active){
- targetRing(city.target.position,lockColor(city.target),22)
- bar(W/2-125,46,250,100*city.target.hp/city.target.max,amber)
- const delta=city.target.position.clone().sub(p)
+ const parts=city.parts
+ for(const t of parts){
+ const [x,y,z]=project(t.position)
+ if(z>=1||z< -1||!cityGuard.clearPath(p,t.position))continue
+ targetRing(t.position,lockColor(t),t.wing?4:6)
+ if(!t.wing)bar(x-19,y-29,38,100*t.hp/t.max,red)
+ }
+ const delta=city.focus.clone().sub(p)
  const turn=Math.atan2(delta.dot(air.right),delta.dot(air.aim))
- const route=city.vulnerable?'FINISH THE HEART':city.returning?'CHASE THE CASTLE  /  '+Math.floor(city.progress*100)+'%':'ATTACK THE HEART'
+ const title=city.unleashed?'EMBER WYRM   /   '+parts.length+' WINGS':city.returning?'II   /   THE PURSUIT':'I   /   SKY CITADEL'
+ const route=city.unleashed?(parts.length?'BREAK THE WING JOINTS':'SKY CLEAR'):city.exposed?'DESTROY THE HEART':city.returning&&!city.vulnerable?'CHASE  '+Math.floor(city.progress*100)+'%   /   '+parts.length+' PARAPETS':'BREAK THE PARAPETS'
+ label(title,W/2,35,amber,15)
+ // Map left and right wings from the front pair outward from the centre.
+ if(city.unleashed){
+ g.save()
+ for(const w of city.dragon.wings){
+ const pair=(w.index-5)/6
+ const x=W/2+w.side*(24+pair*42)-19
+ g.fillStyle='#10212bea';g.fillRect(x,45,38,9)
+ g.fillStyle=w.hp?amber:'#5b5050';g.fillRect(x+1,46,w.hp?36*w.hp/w.max:36,7)
+ if(w.hp&&(rack.focus===w||rack.marks.includes(w))){
+ g.strokeStyle=ice;g.lineWidth=2;g.strokeRect(x-1,44,40,11)
+ }
+ }
+ g.restore()
+ }else if(parts.length){
+ const health=parts.reduce((sum,t)=>sum+t.hp,0)
+ bar(W/2-125,46,250,100*health/(city.exposed?city.target.max:4*city.turrets[0].max),amber)
+ }
  label((Math.abs(turn)>1?(turn>0?'TURN RIGHT  >  ':'<  TURN LEFT  '):'')+route+'  '+Math.round(delta.length())+' M',W/2,72,ice,13)
- label(city.returning&&!city.vulnerable&&city.target.hp<=city.target.max*.25?'HEART SHIELDED  /  STAY CLOSE':'SKY CITADEL',W/2,35,amber,15)
  }else label(p.y<410?'CLIMB TO THE CITADEL  /  '+Math.round(410-p.y)+' M ABOVE':'REACH THE INNER WALLS',W/2,66,amber,14)
  }
  if(!offer&&decision?.life>0)label(score>0?'DUEL WIN':score<0?'DUEL LOSS':'EVEN CLASH',W/2,55,score>0?'#ffd04d':red,28)
  else if(!offer&&briefing&&!raid.warning&&!warn&&!stall&&note<=0)label(['YOUR HEALTH IS YOUR LIFT','YOUR LIFT IS YOUR HEALTH','YOU LOSE YOUR LIFT, YOU FALL AND FAIL','BE THE INVADERS','UPDRAFTS ARE YOUR NEIGHBOR','GRIND OUR GREEN FREIGHTERS','OVER AND OUT, DISC RAIDER'][Math.min(6,Math.floor(Math.max(0,run-2)/3))],W/2,68,ice,15)
  if(flight){
- for(const d of powers.drafts)if(d.group.visible&&p.distanceTo(d.position)<630){
+ for(const d of powers.drafts)if(d.group.visible&&p.distanceTo(d.position)<(stage===3&&city.active?72:630)){
  const [x,y,z]=project(d.position);if(z<1&&z> -1)label(d.kind==='multi'?'MULTI-GUN  +15 S':d.kind==='wings'?'\u2726 ANGEL WINGS':'\u25c6 32\u00d7 MISSILE STORM',x,y-25,'#'+d.color.toString(16),15)
  }
  if(air.wings>0)label('ANGEL WINGS  '+air.wings.toFixed(1)+' S',W/2,H*.72,'#9effff',24)
@@ -2630,7 +2671,7 @@ function render(dt){
  if(dualTime>0)label(mode==='range'?'DUAL FIRE / SUSPENDED':'DUAL FIRE  '+Math.ceil(dualTime)+' S',W/2,raid.warning?H*.76:146,amber,15)
  }
  if(flight){
- compass(g,W,H,p,air.yaw,[e,ambushMate,city.target,...cityGuard.units,...ships.raiders,...targets,...mountainside.drones,...(boss.active?boss.guns:[])],run)
+ compass(g,W,H,p,air.yaw,[e,ambushMate,...(stage===3?city.parts:[]),...cityGuard.units,...ships.raiders,...targets,...mountainside.drones,...(boss.active?boss.guns:[])],run)
  if(air.grip)grindDial(g,Math.min(W-42,W/2+Math.min(200,W*.23)),H-145,air,tune.terrain,grindLaunchPower(air)**2/(2*tune.flight.gravity))
  }
  if(mode==='intro'&&time<clashTime){
@@ -2645,13 +2686,14 @@ function render(dt){
  'RIGHT STICK AIM / STRIKE  •  RT STRIKE  •  LB / RB DODGE  •  B DISENGAGE'
  label(hint,W/2,H-12,ice,11)
  }
+ }
  if(menu.hidden){
  const alert=hazardNotices[0]
  if(alert?.urgent&&alert.title!==lastHazard&&run-hazardChime>.75){sound(690,.13,940);hazardChime=run}
  lastHazard=alert?.title??''
  drawHazardWarnings(g,W,H,hazardNotices,run,!!offer);drawKillFeedback(g,W,H,killChain)
  }
- if(!offer&&!reveal)skillHUD(g,W,H,{gear,stats,power,side,vert,dualTime,wings:air.wings,reward:stage===rewardStage?canyonReward:''})
+ if(!focusHud&&!offer&&!reveal)skillHUD(g,W,H,{gear,stats,power,side,vert,dualTime,wings:air.wings,reward:stage===rewardStage?canyonReward:''})
  if(reveal&&!offer)upgradeHUD(g,W,H,preferences.hud,reveal.choices,0,performance.now()/1000,reveal)
  if(offer){
  upgradeHUD(g,W,H,preferences.hud,offer.choices,offer.time,performance.now()/1000,null,offer.selected??0)

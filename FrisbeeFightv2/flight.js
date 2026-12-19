@@ -7,7 +7,7 @@ import {rideSlope,elevation,grade} from './range.js'
 import {hullSection} from './contact.js'
 import {Weather,platforms} from './weather.js'
 import * as T from 'three'
-import {center,bed,wall,vent,shelf,lakeAt,rim} from './canyon.js'
+import {center,bed,wall,vent,shelf,lakeAt,rim,plateau,boundaryWind} from './canyon.js'
 const {clamp,damp}=T.MathUtils
 const V=T.Vector3
 export const tank=50,liftCapacity=25
@@ -149,6 +149,15 @@ export class Flight{
  this.rescue=Math.max(0,this.rescue-dt)
  }
  p.addScaledVector(v,dt)
+ if(!alpine&&!this.city){
+ boundaryWind(p,v,dt)
+ const side=Math.sign(p.x-center(d))||1
+ const lip=wall(d,rim(d,side)-bed(d),side)
+ if((p.x-lip)*side>0){
+ const surface=plateau(p.x,d,side)+.8
+ if(p.y<surface){p.y=surface;v.y=Math.max(3,v.y)}
+ }
+ }
  d=-p.z;h=p.y-bed(d)
  if(d< -90){p.z=90;v.z=-Math.abs(v.z)*.7}
  if(!this.rescue&&!climbing&&p.y>floor+ceiling&&v.y>0){
@@ -161,7 +170,7 @@ export class Flight{
  this.cool=Math.max(0,this.cool-dt)
  const contact=wallContact(this,normal,gap,k,dt)
  if(gap<.85&&gap> -2)p.addScaledVector(normal,.85-gap)
- if(this.city.separate(p,v)){contact.bounce=true;this.grip=0;this.cool=.22}
+ if(this.city.separate(p,v)&&!this.grip){contact.bounce=true;this.cool=.22}
  this.bank=damp(this.bank,this.grip?this.grip*1.12:clamp(-v.dot(right)*.028-strafe*.24,-.78,.78),6,dt)
  return {...contact,sink:false,stall,wind,turbo,rise,rates,bottom:p.y<ground+.6,water:p.y<ground+22&&this.recovery<=0&&!this.rescue}
  }
@@ -205,10 +214,10 @@ export class Flight{
  // Shear along either shore breaks cliff contact, even under boost.
  // Floating slabs and broadside rails remain usable.
  const shore=crossing&&!hull
- const downdraft=shore?1-T.MathUtils.smoothstep(gap,12,72):0
+ const downdraft=shore?1-T.MathUtils.smoothstep(gap,8,55):0
  if(shore){
  this.grip=0;this.chain=0
- v.y-=dt*76*downdraft*tune.terrain.sink
+ v.y-=dt*62*downdraft*tune.terrain.sink
  }
  this.cool=Math.max(0,this.cool-dt)
  const contact=wallContact(this,inward,gap,k,dt,!shore)

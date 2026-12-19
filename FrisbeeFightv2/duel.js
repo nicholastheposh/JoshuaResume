@@ -111,7 +111,7 @@ export function collide(a,b,p,r){
  a.stun=own?.04:.16;b.stun=own?.16:.04
  }
  if(strike)a.active=b.active=0
- return {own,equal,strike,closing,force:clamp(impulse*.8,3,30)}
+ return {own,equal,mutual:attackA&&attackB,strike,closing,force:clamp(impulse*.8,3,30)}
 }
 
 

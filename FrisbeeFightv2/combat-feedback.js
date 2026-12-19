@@ -46,33 +46,23 @@ export function drawKillFeedback(g,W,H,chain){
 
 export function drawHazardWarnings(g,W,H,warnings,time,choosing=false){
  if(!warnings.length)return
- const visible=warnings.slice(0,choosing?2:3)
- const top=Math.max(76,H*(choosing?.14:.20))
- const width=Math.min(530,W*.72),left=(W-width)/2
- const primary=visible[0],color=primary.urgent?'#ff7856':'#ffcf79'
- const pulse=.7+.3*Math.sin(time*9)**2
- const height=visible.length>1?66:49
- g.save();g.textAlign='center';g.shadowColor='#0b1118';g.shadowBlur=8
- g.fillStyle='#171d25ed';g.strokeStyle=color;g.lineWidth=2.5
- g.beginPath();g.roundRect(left,top,width,height,8);g.fill();g.stroke()
- g.globalAlpha=pulse;g.fillStyle=color
- for(const side of [-1,1]){
-  const x=W/2+side*(width*.5-19)
-  g.beginPath();g.moveTo(x+side*7,top+8);g.lineTo(x-side*5,top+18);g.lineTo(x+side*7,top+28);g.lineTo(x+side*10,top+28);g.lineTo(x+side*1,top+18);g.lineTo(x+side*10,top+8);g.fill()
+ const visible=warnings.slice(0,4)
+ const width=Math.min(310,W*.34),left=12
+ const top=Math.max(65,H*(choosing?.19:.22))
+ g.save();g.textAlign='left';g.shadowColor='#071018';g.shadowBlur=4
+ let y=top
+ for(const [i,w] of visible.entries()){
+ const color=w.urgent?'#ff795e':'#ffd17e',height=i===0?52:25
+ g.globalAlpha=i===0?1:.82
+ g.fillStyle='#14212bdc';g.beginPath();g.roundRect(left,y,width,height,5);g.fill()
+ g.fillStyle=color;g.fillRect(left,y+3,3,height-6)
+ const size=Math.min(i===0?18:13,(width-28)/(w.title.length*.62))
+ g.font='bold '+size+'px monospace';g.fillText('▲ '+w.title,left+10,y+(i===0?21:17))
+ if(i===0){
+ g.fillStyle='#f7eee1';g.font='bold '+Math.min(12,(width-20)/(w.action.length*.62))+'px monospace'
+ g.fillText(w.action,left+10,y+39)
  }
- g.globalAlpha=1;g.shadowBlur=3
- const size=Math.min(22,(width-63)/(primary.title.length*.64))
- g.font='bold '+size+'px monospace';g.fillText(primary.title,W/2,top+22)
- g.fillStyle='#fcf1db';g.font='bold '+Math.min(13,(width-24)/(primary.action.length*.62))+'px monospace'
- g.fillText(primary.action,W/2,top+38)
- if(visible.length>1){
-  const secondary=visible.slice(1).map(w=>w.title).join('  •  ')
-  g.font='bold '+Math.min(12,(width-20)/(secondary.length*.63))+'px monospace'
-  g.fillStyle='#ffca80';g.fillText(secondary,W/2,top+56)
- }
- if(primary.progress!==undefined){
-  g.fillStyle='#533c30';g.fillRect(left+7,top+height-5,width-14,3)
-  g.fillStyle=color;g.fillRect(left+7,top+height-5,(width-14)*clamp(primary.progress,0,1),3)
+ y+=height+3
  }
  g.restore()
 }

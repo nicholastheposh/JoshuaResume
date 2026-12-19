@@ -15,10 +15,11 @@ p.copy(boss.base);p.z+=180
 boss.reset()
 const active=boss.guns.filter(g=>boss.visible(g,p))
 assert.equal(active.length,4)
+const startYaw=boss.ship.rotation.y
 for(const g of active)boss.hit(g,60)
 assert.ok(boss.enraged)
 tick(300)
-assert.ok(Math.abs(boss.ship.rotation.y-Math.PI)<1e-6)
+assert.ok(Math.abs(boss.ship.rotation.y-(startYaw+Math.PI))<.04)
 for(const g of boss.guns)if(g.hp){
  assert.ok(boss.visible(g,p))
  assert.ok(g.position.z>boss.ship.position.z)
