@@ -58,5 +58,5 @@ export function cityBombers(root,city,template){
    }
   }
  }
- return {units,reset,trigger,tick,get active(){return active},get queued(){return queue}}
+ return {units,bombs,reset,trigger,tick,get active(){return active},get queued(){return queue}}
 }

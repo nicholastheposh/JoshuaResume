@@ -43,6 +43,33 @@ try{
     updateGamepad();const yaw=air.yaw
     update(.01)
     check(air.yaw>yaw&&keys.w===1&&keys.shift&&keys[' '],'flight aim, move, boost and lift')
+    pad.axes=[0,0,0,0];button(xbox.ls,false);button(xbox.a,false);updateGamepad()
+    let chosen=-1
+    const choices=[0,1,2].map(i=>['Test '+i,'Reward',()=>{chosen=i}])
+    offer=makeOffer(choices)
+    button(xbox.lb,true);updateGamepad()
+    check(offer.selected===0&&!tap.q,'shoulder selects card without dodging')
+    button(xbox.lb,false);button(xbox.right,true);updateGamepad()
+    check(offer.selected===1,'D-pad selects card')
+    button(xbox.right,false);button(xbox.up,true);updateGamepad()
+    check(!offer&&chosen===1,'D-pad up confirms choice')
+    button(xbox.up,false);updateGamepad();useMouse()
+    offer=makeOffer(choices)
+    const card=upgradeLayout(W,H,3)[2]
+    onmousedown({button:0,clientX:card.x+card.w/2,clientY:card.y+card.h/2})
+    check(!offer&&chosen===2,'mouse selects rendered card')
+    xp=0;killChain.reset();earnXP(50);killChain.tick(2);earnXP(50)
+    check(xp===125&&killChain.count===2,'kill XP chain applied to actual progression')
+    p.set(center(lakes[0]),bed(lakes[0])+80,-lakes[0]+100)
+    check(activeHazardWarnings(true,[]).some(w=>w.title==='DOWNDRAFT LAKE'),'early lake warning')
+    render(.016)
+    chosen=-1
+    panel('CONTROLLER','MENU','',[['First',''],['Second','']],i=>chosen=i)
+    button(xbox.down,true);updateGamepad()
+    check(document.activeElement===menu.querySelectorAll('button')[1],'gamepad menu focus')
+    button(xbox.down,false);updateGamepad()
+    button(xbox.a,true);updateGamepad()
+    check(chosen===1,'gamepad confirms menu item')
     return true
    }
   `})

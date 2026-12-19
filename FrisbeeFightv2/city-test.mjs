@@ -16,7 +16,10 @@ try{
  await route.fulfill({response:r,body:(await server.transformRequest("/game.js")).code.replace('renderer.setAnimationLoop(now=>','window.tick=(now=>')+`
 
  window.raidCheck=()=>{
- if(!alpine){reset();menu.hidden=true;const random=Math.random;try{Math.random=()=>0;powers.reset(1,city)}finally{Math.random=random}}
+ if(!alpine){reset();menu.hidden=true}
+ // Force the rare spawn on both maps so this test can exercise the pickup.
+ const random=Math.random
+ try{Math.random=()=>0;powers.reset(alpine?2:1,city)}finally{Math.random=random}
  const multi=powers.drafts.filter(d=>d.kind==='multi'&&d.group.visible)
  if(multi.length!==1)throw Error('special pickups should be rare')
  for(const d of multi){

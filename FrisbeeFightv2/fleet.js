@@ -32,12 +32,12 @@ function model(build){
  mesh.castShadow=mesh.receiveShadow=true
  return mesh
 }
-function warship(carrier=false){
+function warship(carrier=false,far=false){
  const {length:L,height:H,width}=profiles[+carrier]
  const unit=carrier?2:1.65
  return model(({box,tube,add,line})=>{
  // Build a sweeping cross section with a chamfered keel and a tapered prow.
- const nose=L*.27,stations=48
+ const nose=L*.27,stations=far?12:48
  const section=[[-.53,-1.3],[.53,-1.3],[.96,-1],[1,-.84],[1,.88],[.91,1],[-.91,1],[-1,.88],[-1,-.84],[-.96,-1]]
  const shell=[],trim=[]
  const point=(i,j)=>{
@@ -60,19 +60,20 @@ function warship(carrier=false){
  }
  for(let n of [-1,0,1]){
  const x=n*4.05*unit,y=-H*.22
+ if(far){tube(x,y,L+.4,1.55*unit,1.55*unit,.6,0xffb54f,[Math.PI/2,0,0]);continue}
  add(new T.TorusGeometry(1.61*unit,.24*unit,8,32),brass,x,y,L+.27)
  for(const [r,z,c] of [[1.47,.24,iron],[.94,.45,0x9d4523],[.69,.67,0xffb54f]])
  add(new T.CylinderGeometry(r*unit,r*unit,.27,32),c,x,y,L+z,[Math.PI/2,0,0])
  }
  for(let i=-5;i<=5;i++)box(i*unit,H*.59,L+.1,.78*unit,.58*unit,.25,canvas)
  for(const s of [-1,1]){
- for(const y of [-.84,-.6,.22,.84]){
+ if(!far)for(const y of [-.84,-.6,.22,.84]){
  for(let j=0;j<24;j++){
  const z=L*(1-j/12),next=z-L/12
  line([s*width(z),y*H,z],[s*width(next),y*H,next],.21*unit,brass)
  }
  }
- for(let i=-8;i<=8;i++){
+ if(!far)for(let i=-8;i<=8;i++){
  const z=i*L/8,x=width(z)
  box(x*s,0,z,.38,1.72*H,.42,0x343e30)
  if(i<8){
@@ -83,6 +84,7 @@ function warship(carrier=false){
  }
  for(let i=-2;i<=2;i++){
  const z=i*L*.37,x=s*4*unit
+ if(far){box(x,H+unit,z,3*unit,2*unit,4*unit,iron);box(.75*x,-1.46*H,z,3*unit,.5*H,3*unit,olive);continue}
  tube(x,H+.65*unit,z,1.7*unit,2.26*unit,1.6*unit,iron)
  add(new T.SphereGeometry(1.7*unit,14,8),olive,x,H+unit,z)
  line([x,H+1.2*unit,z],[x,H+1.9*unit,z-6*unit],.31*unit,iron)
@@ -112,14 +114,14 @@ function clothSurface(add,point,cols,rows,color){
  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
  geo.computeVertexNormals();add(geo,color,0,0,0)
 }
-function pirate(heavy=false){
+function pirate(heavy=false,far=false){
  const bag=model(({add,box,tube,line})=>{
- add(new T.SphereGeometry(1,32,16).scale(7.5,7.5,19),0xa4572d,0,0,0)
- for(let z=-16;z<=16;z+=4){
+ add(new T.SphereGeometry(1,far?16:32,far?8:16).scale(7.5,7.5,19),0xa4572d,0,0,0)
+ if(!far)for(let z=-16;z<=16;z+=4){
  const r=7.63*Math.sqrt(1-z*z/361)
  add(new T.TorusGeometry(r,.13,5,32),z%8?iron:brass,0,0,z)
  }
- for(let i=0;i<12;i++){
+ if(!far)for(let i=0;i<12;i++){
  let a=i*Math.PI/6
  for(let z=-18;z<18;z+=3){
  const pt=l=>[7.77*Math.sin(a)*Math.sqrt(1-l*l/361),7.77*Math.cos(a)*Math.sqrt(1-l*l/361),l]
@@ -136,20 +138,27 @@ function pirate(heavy=false){
  z-2.7+u*w*(1-.2*v)+v*(tail?5:1.9)-u*.92*Math.sin(v*Math.PI)]
  }
  for(const [lo,hi,color] of [[0,.61,0xefbb32],[.61,1,0xfff1d2]])
- clothSurface(add,(u,v)=>sail(lo+(hi-lo)*u,v),5,6,color)
+ clothSurface(add,(u,v)=>sail(lo+(hi-lo)*u,v),far?2:5,far?2:6,color)
+ if(far)continue
  for(const u of [0,.61,1])for(let j=0;j<6;j++)line(sail(u,j/6),sail(u,(j+1)/6),.065,iron)
  for(const v of [0,.32,.68,1])for(let i=0;i<8;i++)line(sail(i/8,v),sail((i+1)/8,v),v===0?.12:.047,iron)
  line([s*3,0,z],sail(0,0),.17,iron)
  line(sail(0,1),[s*3,sign*3,z-4],.055,iron)
  line(sail(1,1),[s*2,sign*3,z+3],.055,iron)
  }
- for(const z of [-18.7,18.7]){
+ if(!far)for(const z of [-18.7,18.7]){
  tube(0,0,z,1.34,1.34,1.25,iron,[Math.PI/2,0,0])
  add(new T.TorusGeometry(1.04,.2,6,18),brass,0,0,z+Math.sign(z)*.63)
  }
  })
  const gondola=model(({add,box,tube,line})=>{
  if(!heavy)for(let s of [-1,1])for(let z of [-9,0,9])line([s*4,-4,z],[s*2,-11,z],.115,iron)
+ if(far){
+ add(new T.SphereGeometry(1,12,6).scale(3,2,12),0x34515d,0,-12,0)
+ box(0,-10,6,5.6,3,9,0x53727a)
+ box(0,-8.49,6,5.9,.24,9.48,brass)
+ return
+ }
  const gold=0xf6cc57
  function hull(t,a){
  const z=t*24-12,u=Math.abs(2*t-1),bow=Math.pow(1-t,6)
@@ -244,24 +253,41 @@ export function berth(d,offset){
 }
 export function fleet(root,skyScene){
  const ship=warship(),carrier=warship(true)
+ const distant=[warship(false,true).geometry,warship(true,true).geometry]
+ const low=pirate(false,true),freighters=[]
  const heavy=pirate(true),{bag,gondola}=pirate(),raiders=[],hulls=[]
  for(let i=0;i<8;i++){
  const m=ship.clone()
- m.userData.static=true;root.add(m);hulls.push(m.position)
+ m.userData.static=true;root.add(m);freighters.push(m);hulls.push(m.position)
  const group=new T.Group()
  const pivot=new T.Group(),hull=gondola.clone()
  pivot.position.y=-12;hull.position.y=12;pivot.add(hull)
- group.add(bag.clone(),pivot);group.userData.heavy=heavy.gondola.geometry;group.userData.normal=gondola.geometry
+ group.add(bag.clone(),pivot);group.userData.balloon=bag.geometry;group.userData.heavy=heavy.gondola.geometry;group.userData.normal=gondola.geometry
  root.add(group)
  const r={group,position:group.position,origin:group.position.clone()}
  r.shield=autoShield(r);raiders.push(r)
  }
  for(let i=0;i<lakes.length;i++){
  const m=carrier.clone();m.position.carrier=true
- m.userData.static=true;root.add(m)
+ m.userData.static=true;root.add(m);freighters.push(m)
  hulls.push(m.position)
  }
+ // Keep the original mesh identity for deck triggers, grinding and crashes.
+ function detail(eye){
+ for(const m of freighters){
+ const i=+!!m.position.carrier
+ const far=eye.distanceTo(m.position)>(m.geometry===distant[i]?470:525)
+ m.geometry=far?distant[i]:(i?carrier:ship).geometry
+ }
+ for(const {group,position} of raiders){
+ const envelope=group.children[0],hull=group.children[1].children[0]
+ const far=eye.distanceTo(position)>(envelope.geometry===low.bag.geometry?295:335)*group.scale.x
+ envelope.geometry=far?low.bag.geometry:bag.geometry
+ hull.geometry=far?low.gondola.geometry:group.scale.x>1?group.userData.heavy:group.userData.normal
+ }
+ }
  function place(){
+ for(const m of freighters)m.geometry=(m.position.carrier?carrier:ship).geometry
  const [a,b,c]=lakes
  const ships=[185,a-217,a+820,2730,b-190,4400,5350,6830]
  const raids=[652,a-132,a+1000,2990,b+780,4820,c-420,6710]
@@ -306,7 +332,7 @@ export function fleet(root,skyScene){
  }
  flock.instanceMatrix.needsUpdate=true
  }
- return {place,reset,update,raiders,hulls,flock,tick(dt,onCrash){
+ return {place,detail,reset,update,raiders,hulls,flock,tick(dt,onCrash){
  const previous=driftTime;driftTime+=dt
  hulls.forEach((h,i)=>{
  h.z+=12*(Math.sin(driftTime*.26+i)-Math.sin(previous*.26+i))

@@ -1,21 +1,21 @@
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import * as T from 'three'
 import {projectile} from './ordnance.js'
 import {deckMuzzles} from './hull.js'
 export function frigateTriggers(root,ships){
  const pads=[],muzzles=deckMuzzles()
  const previous=new T.Vector3(),closest=new T.Vector3()
+ const parts=[7,5.8].map(r=>new T.TorusGeometry(r,r===7?.24:.08,8,48).toNonIndexed())
+ for(let i=0;i<8;i++){
+ const a=i*Math.PI/4
+ parts.push(new T.OctahedronGeometry(.45).translate(Math.cos(a)*7,Math.sin(a)*7,0))
+ }
+ const geometry=mergeGeometries(parts)
  let havePrevious=false
  for(const h of ships.hulls){
   if(h.carrier)continue
   const group=new T.Group(),mat=new T.MeshBasicMaterial({color:0xffcf69,transparent:true,opacity:.9,depthWrite:false,toneMapped:false})
-  for(const radius of [7,5.8]){
-   const ring=new T.Mesh(new T.TorusGeometry(radius,radius===7?.24:.08,8,48),mat)
-   group.add(ring)
-  }
-  for(let i=0;i<8;i++){
-   const a=i*Math.PI/4,m=new T.Mesh(new T.OctahedronGeometry(.45),mat)
-   m.position.set(Math.cos(a)*7,Math.sin(a)*7,0);group.add(m)
-  }
+  group.add(new T.Mesh(geometry,mat))
   root.add(group);pads.push({h,group,cool:0,inside:false,mat})
  }
  function reset(){havePrevious=false;for(const d of pads){d.cool=0;d.inside=false;d.queue=[];d.group.visible=true}}

@@ -34,7 +34,7 @@ function displayModel(id,models){
  node.visible=true;node.position.set(0,0,0);node.rotation.set(0,0,0)
  if(id==='pirate'||id==='armored'){
  const heavy=id==='armored'
- node.children[0].visible=true
+ node.children[0].visible=true;node.children[0].geometry=source.userData.balloon
  const pivot=node.children[1]
  pivot.position.set(0,heavy?-19:-12,0);pivot.rotation.set(0,0,0)
  pivot.children[0].geometry=heavy?source.userData.heavy:source.userData.normal

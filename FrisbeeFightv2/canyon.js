@@ -62,12 +62,12 @@ export function landscape(root){
  if(alpine){buildRange(root,routeSeed);return}
  let seed=routeSeed
  const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ for(let start=-400;start<8000;start+=400){
  const shapes={}
  function add(geo,x,y,z,c){
  let a=shapes[c]??=[]
  a.push(geo.translate(x,y,z))
  }
- for(let start=-400;start<8000;start+=400){
  let pos=[],colors=[]
  function quad(a,b,c,d,tint,f=1){
  const col=new T.Color(tint).multiplyScalar(f)
@@ -156,13 +156,13 @@ export function landscape(root){
  `)
  }
  cliffs.userData.land=cliffs.userData.static=cliffs.userData.terrain=true;root.add(cliffs)
- }
  for(let [color,list] of Object.entries(shapes)){
  let vertices=[]
  for(let geo of list)vertices.push(...geo.toNonIndexed().attributes.position.array)
  let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.computeVertexNormals()
  const rock=new T.Mesh(g,new T.MeshLambertMaterial({color:Number(color),flatShading:true}))
  rock.userData.land=rock.userData.static=true;root.add(rock)
+ }
  }
 }
 

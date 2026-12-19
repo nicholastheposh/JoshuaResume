@@ -13,7 +13,7 @@ export function columns(root){
  list.push({m,velocity,warning,t:0})
  }
  const clear=()=>{for(const a of list){root.remove(a.m);if(a.warning)root.remove(a.warning)}list.length=0}
- return {clear,blast:q=>add(q),drop(q,p,v){
+ return {clear,get hazards(){return list},blast:q=>add(q),drop(q,p,v){
  const dir=p.clone().addScaledVector(v,.65).sub(q);dir.y=0
  add(q,dir.clampLength(0,42).setY(-10))
  },tick(dt,p,hit){
@@ -41,10 +41,12 @@ export function citadel(scene){
  scene.add(root);root.add(castle);root.visible=false
  const stone=0xe3c19a,roof=0x276071,gold=0xe89e39,rock=0x434358
  const cube=new T.BoxGeometry(),spire=new T.ConeGeometry(1,1,8),round=new T.CylinderGeometry(1,1,1,8)
- const batches=new Map()
+ const batches=new Map(),walls=[],detail=[]
+ let faceBatch=null
+
  function part(parent,geo,c,x,y,z,w,h,d){
- const key=[parent.id,geo.id,c].join('/')
- if(!batches.has(key))batches.set(key,{parent,geo,c,items:[]})
+ const key=[parent.id,geo.id,c,faceBatch?.id].join('/')
+ if(!batches.has(key))batches.set(key,{parent,geo,c,items:[],faceBatch})
  dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.updateMatrix()
  batches.get(key).items.push(dummy.matrix.clone())
  }
@@ -189,10 +191,14 @@ export function citadel(scene){
  part(root,cube,gold,u,tier+24,z-depth*.31+k*4,1.1,fluting,1.2)
  }
  }
+ walls.push({x,z,w,d:depth/2,lo:base,y:top})
  const box={x,z,w,d:depth/2,y:top+4.5,lo:base-14}
  facades.push(box)
  for(const face of [-1,1]){
  const side=x+face*w
+ faceBatch={id:detail.length,box:new T.Box3(
+ new V(side-1,base,z-depth/2),new V(side+1,top,z+depth/2))}
+ detail.push(faceBatch)
  for(let k=0;k<17;k++){
  const y=base+(k+1)*h/18
  part(root,cube,roof,side,y,z,.25,7,depth-4)
@@ -201,6 +207,7 @@ export function citadel(scene){
  }
  for(let k=-5;k<=5;k++)part(root,cube,color,side,base+h/2,z+k*depth/11,.42,h,2)
  for(let k=-2;k<=2;k++)part(root,cube,rock,side,base+h/2,z+k*depth/5,.6,h,1.4)
+ faceBatch=null
  }
  // Staggered roof gardens above the transit decks.
  if(j%2===1){
@@ -287,7 +294,19 @@ export function citadel(scene){
  tower(castle,0,6,0,22,76)
  const heart=new T.Mesh(new T.OctahedronGeometry(14),new T.MeshBasicMaterial({color:0xff5424,toneMapped:false}))
  castle.add(heart);heart.position.set(0,24,52)
- for(const {parent,geo,c,items} of batches.values()){
+ // Keep a single GPU batch per finish. Each facade owns a contiguous
+ // range so we only repack on transitions across the visibility boundary.
+ const strips=new Map()
+ for(const {parent,geo,c,items,faceBatch} of batches.values()){
+ if(faceBatch){
+ if(!strips.has(c))strips.set(c,{parent,geo,c,items:[],ranges:[]})
+ const strip=strips.get(c)
+ strip.ranges.push({face:faceBatch,start:strip.items.length,count:items.length})
+ strip.items.push(...items)
+ }
+ }
+ for(const {parent,geo,c,items,faceBatch,ranges} of [...batches.values(),...strips.values()]){
+ if(faceBatch)continue
  // Instance-local fluting follows the castle through takeoff and banking.
  const finish=new T.MeshStandardMaterial({color:c,metalness:c===gold?.62:.16,roughness:c===gold?.24:.53})
  finish.onBeforeCompile=shader=>{
@@ -311,7 +330,50 @@ export function citadel(scene){
  }
  const m=new T.InstancedMesh(geo,finish,items.length)
  items.forEach((a,i)=>m.setMatrixAt(i,a));parent.add(m)
+ if(ranges){
+ m.computeBoundingSphere()
+ m.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ strips.set(c,{mesh:m,source:m.instanceMatrix.array.slice(),ranges})
  }
+ }
+ batches.clear()
+ // A solid wall hides a panel only if every corner projects inside
+ // that wall at the same depth. The convex shadow then covers all of it.
+ function hidden(eye,{min,max}){
+ for(const wall of walls){
+ const dx=wall.x-eye.x,dz=wall.z-eye.z
+ const across=Math.abs(dx)>Math.abs(dz)
+ const depth=across?dx:dz
+ const a=(across?min.x-eye.x:min.z-eye.z),b=(across?max.x-eye.x:max.z-eye.z)
+ if(depth===0||(depth>0?a<=depth:b>=depth))continue
+ const start=across?eye.z:eye.x,mid=across?wall.z:wall.x,r=across?wall.d:wall.w
+ const low=(across?min.z:min.x)-start,high=(across?max.z:max.x)-start
+ const inside=t=>start+low*t>mid-r&&start+high*t<mid+r&&
+ eye.y+(min.y-eye.y)*t>wall.lo&&eye.y+(max.y-eye.y)*t<wall.y
+ if(inside(depth/a)&&inside(depth/b))return true
+ }
+ return false
+ }
+ function visibility(eye,view){
+ let changed=false
+ for(const face of detail){
+ const distance=face.box.distanceToPoint(eye)
+ const show=distance<(face.show?1000:925)&&view.intersectsBox(face.box)&&!hidden(eye,face.box)
+ if(show!==face.show){face.show=show;changed=true}
+ }
+ if(!changed)return
+ for(const {mesh,source,ranges} of strips.values()){
+ let used=0
+ for(const {face,start,count} of ranges)if(face.show){
+ mesh.instanceMatrix.array.set(source.subarray(start*16,(start+count)*16),used*16)
+ used+=count
+ }
+ mesh.count=used;mesh.visible=used>0
+ mesh.instanceMatrix.clearUpdateRanges()
+ if(used){mesh.instanceMatrix.addUpdateRange(0,used*16);mesh.instanceMatrix.needsUpdate=true}
+ }
+ }
+
  const chains=[-1,1].map(side=>{
  const count=62
  const links=new T.InstancedMesh(new T.TorusGeometry(2.8,.79,7,16),new T.MeshStandardMaterial({color:0x433541,metalness:.48,roughness:.37}),count)
@@ -446,7 +508,7 @@ export function citadel(scene){
  }
  arrows.instanceMatrix.needsUpdate=true
  }
- return {target,root,reset,tick,solid,surface,separate,rise,height,
+ return {target,root,visibility,reset,tick,solid,surface,separate,rise,height,
  get returning(){return returning},get vulnerable(){return escaped},
  get progress(){return T.MathUtils.clamp((castle.position.z+2700)/2040,0,1)},
  damage(amount){

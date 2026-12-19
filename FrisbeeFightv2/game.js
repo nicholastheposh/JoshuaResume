@@ -17,7 +17,7 @@ import {gamepadControls,xbox} from './gamepad-controls.js'
 import {dreadnought,approach} from './dreadnought.js'
 import {express} from './express.js'
 import {exhaust,steerMissile,missileCamera} from './missile-flight.js'
-import {projectile,trace,trails} from './ordnance.js'
+import {projectile,trace,trails,shotRenderer} from './ordnance.js'
 import {bake} from './bake.js'
 import {fleet} from './fleet.js'
 import {lighting} from './lighting.js'
@@ -29,7 +29,7 @@ import {placePlatforms} from './weather.js'
 import {center,bed,wall,shelf,lakes,lakeAt,lakeLength,generateRoute,landscape,routeSeed} from './canyon.js'
 let chase,primary=0,locked,freeze,shake,air,state,free,mouseX=0,mouseY=0
 const pollGamepad=gamepadControls()
-let padActive=false,padHeld={},padLock=false,padAim=null,padMenuIndex=0,padMenuSignature='',padMenuBlocked=false,padFrame=null
+let padActive=false,padHeld={},padLock=false,padAim=null,padMenuIndex=0,padMenuSignature='',padMenuBlocked=false,padFrame=null,padMenuFocus=null
 let duelCursor=null
 const lastDuelAim=new T.Vector3(1,0,0)
 function capture(){
@@ -40,6 +40,15 @@ onmousemove=a=>{
  if(lab.open)return
  if(a.movementX||a.movementY)useMouse()
  if(!menu.hidden)return
+ if(offer){
+  const cursor=offer.cursor??{x:W/2,y:H*.46}
+  offer.cursor=document.pointerLockElement?
+   {x:clamp(cursor.x+a.movementX,0,W),y:clamp(cursor.y+a.movementY,0,H)}:
+   {x:clamp(a.clientX,0,W),y:clamp(a.clientY,0,H)}
+  const hovered=upgradeHit(W,H,offer.choices.length,offer.cursor.x,offer.cursor.y)
+  if(hovered>=0)offer.selected=hovered
+  return
+ }
  if(mode==='close'||mode==='range'||mode==='intro'){
   const cursor=duelCursor??{x:W/2,y:H/2}
   duelCursor=document.pointerLockElement?
@@ -62,7 +71,7 @@ onmousemove=a=>{
 }
 import * as T from 'three'
 import {renderer,scene,cam,train,valley,disk,sun} from './world.js'
-import {compass,grindDial,warningPulse} from './navigation-hud.js'
+import {compass,grindDial} from './navigation-hud.js'
 import {grindLaunchPower} from './grind.js'
 import {speedEffects} from './speed-effects.js'
 const speedFX=speedEffects(renderer)
@@ -80,7 +89,9 @@ import {cityDefense} from './city-defense.js'
 import {powerDrafts} from './power-drafts.js'
 import {motionPips} from './motion-pips.js'
 import {cityBombers} from './city-bombers.js'
-import {skillHUD,pilotHUD,upgradeHUD,hudStyles,hudPreview} from './hud-design.js'
+import {skillHUD,pilotHUD,upgradeHUD,upgradeLayout,upgradeHit,hudStyles,hudPreview} from './hud-design.js'
+import {KillChain,drawKillFeedback,drawHazardWarnings} from './combat-feedback.js'
+const drawShots=shotRenderer(scene),view=new T.Frustum(),projection=new T.Matrix4(),localEye=new T.Vector3()
 const contrails=exhaust(scene),followSalvo=missileCamera()
 let missileIndex=0
 const mediumCity=()=>stage===3&&preferences.difficulty==='Medium'
@@ -167,10 +178,11 @@ function surge(){
  speed=air.v.length();air.limit=Math.max(air.limit,53)
  boost=Math.min(tank,boost+13)
 }
+let rescueFlash=0
 function saveLift(draft){
  if(draft)restoreLift(.18)
  if(!draft&&!reserve)return
- if(!draft)reserve--
+ if(!draft){reserve--;rescueFlash=.65}
  if(mode!=='flight')pilot.impulse(0,6)
  grounded=stall=false;inv=1;air.down=false
  chase.diving=chase.committed=chase.rebound=false
@@ -222,9 +234,18 @@ let avoid=0,focusX=0,focusY=4.5,zoom=0,slamStart
 const viewOffset=new T.Vector3(),viewRotation=new T.Quaternion()
 let rangeGuard=0,offer,dualTime,streak,magnet,bump,advantage,score,decision,citySave
 let reveal=null
+const killChain=new KillChain()
+let lastHazard='',hazardChime=-Infinity
+function makeOffer(choices){
+ const selected=Math.floor(choices.length/2),card=upgradeLayout(W,H,choices.length)[selected]
+ mouseX=mouseY=0
+ return {choices,time:3,selected,cursor:{x:card.x+card.w/2,y:card.y+card.h/2}}
+}
 function pick(i,automatic=false){
+ if(!offer||!offer.choices[i])return
  const choices=offer.choices,choice=choices[i];offer=null;choice[2]()
- if(automatic)reveal={choices,index:i,age:0}
+ reveal={choices,index:i,age:0,automatic}
+ sound(650,.2,1200)
  say(choice[0].toUpperCase()+' INSTALLED')
 }
 function killCredit(){
@@ -257,6 +278,8 @@ function reset(){
  stormQueue=[];stormDelay=stormArmed=0;powers.clear();cityGuard.reset();cityRaid.reset();hazards.clear();city.root.visible=false;ships.city.visible=true;city.target.hp=0
 
  reveal=offer=magnet=decision=null;dualTime=streak=bump=advantage=score=0
+ killChain.reset()
+ lastHazard='';hazardChime=-Infinity
 
  frigateTime=0
  for(const m of valley.children)if(m.userData.crashHidden){m.visible=true;delete m.userData.crashHidden}
@@ -273,7 +296,7 @@ function reset(){
  foes.forEach((m,i)=>{m.visible=false;m.position.set(i%2?-3:3,4,-78-i*68);m.hp=m.max=i>=7?tune.fighter.hp*1.1:tune.fighter.hp+i*14;m.skip=false;m.position.wind=null})
  ambushMate=null;ambushChase=null;ambushDone=false;ambushHitCool=0
  player.rotation.set(0,0,0);valley.visible=true;train.visible=false
- mode='flight';time=run=kills=edge=roll=combo=fire=rocket=flash=note=inv=serial=scatterCool=0
+ rescueFlash=0;mode='flight';time=run=kills=edge=roll=combo=fire=rocket=flash=note=inv=serial=scatterCool=0
  speed=26;boost=tank;lift=liftCapacity;energy=100;reserve=recoveryCapacity();grounded=stall=false;enemyFire=2
  pulses=[];salvo=alpine?6+Number(canyonReward==='missile'):2;gear=[0,0,0];power=1;side=vert=0;e=null;p.wind=null;clear();sparks=[]
 }
@@ -358,7 +381,7 @@ function panel(tag,title,desc,items,fn){
  btn.innerHTML='<b>0'+(i+1)+'</b>'+a+'<span>'+b+'</span>';menu.append(btn)
  btn.onclick=()=>{audio??=new AudioContext();audio.resume();menu.hidden=true;fn(i);if(menu.hidden&&!lab.open){capture();audioLab.music(stage===3?(city.active?'Boss 3 music':'Level 3 music'):stage===2?'Level 2 music':'Level 1 music')}sound(240,.2,840)}
  })
- menu.insertAdjacentHTML('beforeend','<footer>1 – '+items.length+' SELECT &nbsp; / &nbsp; ESC PAUSE &nbsp; · &nbsp; D-PAD MOVE &nbsp; / &nbsp; A SELECT</footer>')
+ menu.insertAdjacentHTML('beforeend','<footer>1 – '+items.length+' SELECT &nbsp; / &nbsp; ESC PAUSE &nbsp; · &nbsp; D-PAD MOVE &nbsp; / &nbsp; A SELECT &nbsp; / &nbsp; B BACK</footer>')
 }
 function boardTrain(){
  player.userData.paint(0)
@@ -458,9 +481,14 @@ function levelSelect(back){
  count.oninput()
  })
 }
-function earnXP(amount){
- if(amount===enemyXP&&!drill)killCredit()
+function earnXP(amount,kill=amount===enemyXP){
  if(drill)return
+ if(kill){
+  killCredit()
+  const previous=killChain.last
+  amount=killChain.award(amount)
+  if(killChain.clock-previous>.09)sound(540+killChain.multiplier*80,.14,1060)
+ }
  xp+=amount
  while(xp>=(level+pending)*100)pending++
  if(pending)choiceAt=Math.min(choiceAt,run+1.7)
@@ -547,7 +575,7 @@ function refit(after,automatic=false){
  if(gear[0]||gear[1])pool.push(['Rapid cycling','Twin -'+tune.rewards.twin+'% / Scatter -'+tune.rewards.scatter+'%',()=>{stats.rate*=1-tune.rewards.twin/100;stats.scatter*=1-tune.rewards.scatter/100}])
  const choices=pairUpgrades(Array.from({length:3},()=>pool.splice(Math.floor(Math.random()*pool.length),1)[0]))
  if(automatic){choices[Math.floor(Math.random()*choices.length)][2]();after();return}
- if(!after&&menu.hidden){offer={choices,time:3};return}
+ if(!after&&menu.hidden){offer=makeOffer(choices);return}
  panel('LEVEL '+level+' &nbsp; / &nbsp; '+xp+' XP','FIELD<br><em>REFIT</em>','Choose a pair. Both upgrades last for this run.',choices,i=>{
  choices[i][2]();say(choices[i][0].toUpperCase()+'  /  INSTALLED');after?.()
  })
@@ -626,7 +654,7 @@ function chooseReward(tag,destination=2){
  ])
  if(boss.active&&menu.hidden){
  if(offer)pick(Math.floor(Math.random()*offer.choices.length),true)
- salvo=6;offer={choices:spoils.map(([name,detail,apply])=>[name,detail,()=>{apply();ascent()}]),time:3}
+ salvo=6;offer=makeOffer(spoils.map(([name,detail,apply])=>[name,detail,()=>{apply();ascent()}]))
  return
  }
  panel(tag,'BOSS<br><em>REWARD</em>',(destination===2?'6':'14')+' missiles unlocked. Choose your bonus.',spoils,i=>{
@@ -668,8 +696,9 @@ function settings(back){
  if(i===6)return levelSelect(back)
  if(i===5)return hudSettings(back)
  if(i===4)return panel('FLIGHT SETTINGS','DIFFICULTY','Easy also keeps upward momentum longer.',[
- ['Easy','3 lifts / 50% damage'],['Medium','2 lifts / 80% damage'],['Hard','1 lift / 100% damage']
+ ['Easy','3 lifts / 50% damage'],['Medium','2 lifts / 80% damage'],['Hard','1 lift / 100% damage'],['Back','Settings']
  ],index=>{
+ if(index===3)return settings(back)
  const spent=recoveryCapacity()-reserve
  preferences.difficulty=Object.keys(difficulties)[index]
  reserve=Math.max(0,recoveryCapacity()-spent)
@@ -731,7 +760,7 @@ function hudSettings(back){
  }
 }
 function pause(){if(drill)return panel('PRACTICE',drill.toUpperCase(),'T resets the attempt. ~ opens the workshop.',[['Resume','Esc'],['Change drill','Test range'],['Flight workshop','Edit enemy stats'],['Settings','Camera & controls'],['Exit practice','Main menu']],i=>{if(i===1)training();if(i===2)editFlight();if(i===3)settings(pause);if(i===4)start()})
- panel('FLIGHT MANUAL','PAUSED','Mouse look · W / S thrust · A / D strafe · Space lift · C dive<br>F / wheel cycle primary · LMB fire · Hold RMB to lock, release to launch · Q / E dodge<br>Xbox · Left stick move · Right stick aim · A lift · X dive · L3 boost<br>RT fire · LT lock / release missiles · LB / RB dodge · Y weapon<br>Duels — mouse aim + LMB or right stick to aim and fire / strike · B / R break away<br>D-pad ↑ / ↓ menu · A select · Menu pause · D-pad ← ↑ → select upgrades<br>~ Open flight workshop', [['Resume','Esc'],['Settings','Controls'],['Restart','New run']],i=>{if(i===1)settings(pause);if(i===2)start()})}
+ panel('FLIGHT MANUAL','PAUSED','Mouse look · W / S thrust · A / D strafe · Space lift · C dive<br>F / wheel cycle primary · LMB fire · Hold RMB to lock, release to launch · Q / E dodge<br>Xbox · Left stick move · Right stick aim · A lift · X dive · L3 boost<br>RT fire · LT lock / release missiles · LB / RB dodge · Y weapon<br>Duels — mouse aim + LMB or right stick to aim and fire / strike · B / R break away<br>D-pad ↑ / ↓ menu · A select · B back · Menu pause<br>Upgrades — LB / RB or D-pad ← / → highlight · ↑ confirm · click a card with the mouse<br>~ Open flight workshop', [['Resume','Esc'],['Settings','Controls'],['Restart','New run']],i=>{if(i===1)settings(pause);if(i===2)start()})}
 onkeydown=a=>{
  useMouse()
  let k=a.key.toLowerCase()
@@ -758,6 +787,11 @@ onmousedown=a=>{
  useMouse()
  if(gameOver){gameOver=false;restartLevel();return}
  if(lab.open||!menu.hidden)return
+ if(offer&&a.button===0){
+  const cursor=document.pointerLockElement?offer.cursor:{x:a.clientX,y:a.clientY}
+  const choice=cursor?upgradeHit(W,H,offer.choices.length,cursor.x,cursor.y):-1
+  if(choice>=0){keys.trigger=false;delete tap.trigger;pick(choice);return}
+ }
  if((mode==='range'||mode==='close')&&!document.pointerLockElement)duelCursor={x:a.clientX,y:a.clientY}
  if(a.button===2){keys.track=true;beginLock();if(mode==='close'||mode==='range')tap.dodge=true}
  if(a.button===0)tap.trigger=keys.trigger=true
@@ -783,13 +817,57 @@ function useMouse(){
  if(!padActive)return
  if(padLock)endLock(false)
  padLock=false;padHeld={};padAim=null;padActive=false
+ padMenuFocus?.removeAttribute('data-gamepad-focus');padMenuFocus=null
 }
 function useGamepad(){
  if(padActive)return
  for(const k in keys)keys[k]=false
  if(document.pointerLockElement){hadLock=false;document.exitPointerLock?.()}
- if(!menu.hidden)padMenuBlocked=false
+ if(!menu.hidden||lab.open||document.querySelector('#soundStudio'))padMenuBlocked=false
  mouseX=mouseY=0;padActive=true
+}
+function navigateGamepad(root,input){
+ const {pressed,held}=input
+ const controls=[...root.querySelectorAll('button,input[type=range],input[type=checkbox],select,[role=slider]')].filter(el=>
+  !el.disabled&&el.getClientRects().length&&!(el.matches('input')&&el.closest('[role=slider]')))
+ if(!controls.length)return
+ const signature=controls.map(el=>el.tagName+':'+(el.getAttribute('aria-label')||el.textContent||el.type)).join('|')
+ if(signature!==padMenuSignature){padMenuSignature=signature;padMenuIndex=0}
+ const focusIndex=controls.indexOf(document.activeElement)
+ if(focusIndex>=0)padMenuIndex=focusIndex
+ padMenuIndex=Math.min(padMenuIndex,controls.length-1)
+ const step=input.navPressed||Number(pressed[xbox.rb])-Number(pressed[xbox.lb])
+ const horizontal=input.horizontalPressed
+ let focused=controls[padMenuIndex]
+ if(step)padMenuIndex=(padMenuIndex+step+controls.length)%controls.length
+ else if(horizontal){
+  if(focused.matches('input[type=range]')){
+   try{focused.stepUp(horizontal)}catch{}
+   focused.dispatchEvent(new Event('input',{bubbles:true}))
+   focused.dispatchEvent(new Event('change',{bubbles:true}))
+  }else if(focused.matches('select')){
+   focused.selectedIndex=clamp(focused.selectedIndex+horizontal,0,focused.options.length-1)
+   focused.dispatchEvent(new Event('change',{bubbles:true}))
+  }else if(focused.matches('[role=slider]')){
+   focused.dispatchEvent(new KeyboardEvent('keydown',{key:horizontal>0?'ArrowRight':'ArrowLeft',bubbles:true}))
+  }else padMenuIndex=(padMenuIndex+horizontal+controls.length)%controls.length
+ }
+ focused=controls[padMenuIndex]
+ if(focused!==padMenuFocus){
+  padMenuFocus?.removeAttribute('data-gamepad-focus')
+  padMenuFocus=focused;focused.setAttribute('data-gamepad-focus','')
+  focused.focus({preventScroll:true});focused.scrollIntoView({block:'nearest',inline:'nearest'})
+ }
+ const confirm=pressed[xbox.a]||pressed[xbox.start]
+ if(confirm&&!padMenuBlocked){
+  padMenuBlocked=true
+  if(focused.matches('button,input[type=checkbox]'))focused.click()
+ }
+ if(!held(xbox.a)&&!held(xbox.start))padMenuBlocked=false
+ if(pressed[xbox.b]){
+  const back=root.querySelector('[data-close],[data-x]')||controls.find(el=>el.matches('button')&&/^(back|return|resume|close)/i.test(el.textContent.replace(/^\d+\s*/,'')))
+  if(back)back.click()
+ }
 }
 function updateGamepad(){
  let input
@@ -802,37 +880,27 @@ function updateGamepad(){
  if(!padActive)return
  padFrame=input
  const {held,pressed,released}=input
- if(lab.open||document.querySelector('#soundStudio')){
-  padHeld={};padMenuBlocked=true
-  if(lab.open&&pressed[xbox.start])lab.close()
-  return
- }
+ const overlay=lab.open?document.querySelector('#lab'):document.querySelector('#soundStudio')
+ if(overlay){padHeld={};padLock=false;navigateGamepad(overlay,input);return}
  if(gameOver&&pressed.some(Boolean)){
   gameOver=false;padHeld={};padMenuBlocked=true;restartLevel();return
  }
  if(!menu.hidden){
-  padHeld={};padLock=false
-  const buttons=[...menu.querySelectorAll('button')].filter(b=>!b.disabled&&b.offsetParent!==null)
-  const signature=buttons.map(b=>b.textContent).join('|')
-  if(signature!==padMenuSignature){padMenuSignature=signature;padMenuIndex=0}
-  if(!buttons.length)return
-  if(input.navPressed)padMenuIndex=(padMenuIndex+input.navPressed+buttons.length)%buttons.length
-  padMenuIndex=Math.min(padMenuIndex,buttons.length-1)
-  if(document.activeElement!==buttons[padMenuIndex]){
-   buttons[padMenuIndex].focus({preventScroll:true})
-   buttons[padMenuIndex].scrollIntoView({block:'nearest'})
-  }
-  if((pressed[xbox.a]||pressed[xbox.start])&&!padMenuBlocked){
-   padMenuBlocked=true;buttons[padMenuIndex].click()
-  }
-  if(!held(xbox.a)&&!held(xbox.start))padMenuBlocked=false
-  return
+  padHeld={};padLock=false;navigateGamepad(menu,input);return
  }
+ padMenuFocus?.removeAttribute('data-gamepad-focus');padMenuFocus=null
  if(padMenuBlocked){if(!held(xbox.a)&&!held(xbox.start))padMenuBlocked=false}
  if(pressed[xbox.start]&&!padMenuBlocked){pause();return}
  if(offer){
-  const choice=pressed[xbox.left]?0:pressed[xbox.up]?1:pressed[xbox.right]?2:-1
-  if(choice>=0&&choice<offer.choices.length){pick(choice);return}
+  const direction=Number(pressed[xbox.right]||pressed[xbox.rb])-Number(pressed[xbox.left]||pressed[xbox.lb])
+  if(direction){
+   offer.selected=((offer.selected??0)+direction+offer.choices.length)%offer.choices.length
+   sound(410,.07,720)
+  }
+  if(pressed[xbox.up]||pressed[xbox.a]){
+   if(pressed[xbox.a])padMenuBlocked=true
+   pick(offer.selected??0);return
+  }
  }
  const duelMode=mode==='range'||mode==='close'
  padHeld={
@@ -846,17 +914,17 @@ function updateGamepad(){
  else if(padLock&&!padHeld.track){endLock(released[xbox.lt]);padLock=false}
  if(pressed[xbox.y])switchGun()
  if(pressed[xbox.back]&&drill){practice();return}
- if(pressed[xbox.lb])tap.q=true
- if(pressed[xbox.rb])tap.e=true
+ if(!offer&&pressed[xbox.lb])tap.q=true
+ if(!offer&&pressed[xbox.rb])tap.e=true
  if(pressed[xbox.a]&&!padMenuBlocked)tap[' ']=true
  if(pressed[xbox.ls]&&!duelMode)tap.shift=true
  if(pressed[xbox.rs])tap.tab=true
  if(pressed[xbox.rt]||mode==='close'&&input.aimPressed)tap.trigger=true
  if(duelMode&&input.aiming)padAim=new T.Vector3(input.aim.x,input.aim.y,0).normalize()
 }
-function duelAim(){
+function readDuelAim(){
  if(padActive){
-  if(padAim?.lengthSq())lastDuelAim.copy(padAim)
+  if(padAim?.lengthSq())return padAim.clone().normalize()
   return lastDuelAim.clone()
  }
  if(!duelCursor)return lastDuelAim.clone()
@@ -866,9 +934,18 @@ function duelAim(){
  if(Math.abs(direction.z)>.00001){
   const target=cam.position.clone().addScaledVector(direction,(p.z-cam.position.z)/direction.z)
   target.sub(p).setZ(0)
-  if(target.lengthSq()>.0025)lastDuelAim.copy(target.normalize())
+  if(target.lengthSq()>.0025)return target.normalize()
  }
  return lastDuelAim.clone()
+}
+function duelAim(){return lastDuelAim.clone()}
+function smoothDuelAim(dt){
+ const target=readDuelAim()
+ if(!target.lengthSq())return
+ const current=Math.atan2(lastDuelAim.y,lastDuelAim.x)
+ const delta=Math.atan2(Math.sin(Math.atan2(target.y,target.x)-current),Math.cos(Math.atan2(target.y,target.x)-current))
+ const angle=current+delta*(1-Math.exp(-14*dt))
+ lastDuelAim.set(Math.cos(angle),Math.sin(angle),0)
 }
 // A menu can release pointer lock and start the next stage in the same frame.
 let hadLock=false
@@ -1382,8 +1459,7 @@ function combat(dt,armed=true){
  if(victim.bomber)debris.disc(victim.model,b.v,2.6)
  else burst(victim.position,42)
  cityGuard.defeat(victim);victim.model.visible=false
- killLift(mediumCity()?(victim.kind==='escort'?.1:.3):(victim.kind==='escort'?.2:.5));earnXP(victim.kind==='escort'?20:enemyXP)
- if(victim.kind==='escort')killCredit()
+ killLift(mediumCity()?(victim.kind==='escort'?.1:.3):(victim.kind==='escort'?.2:.5));earnXP(victim.kind==='escort'?20:enemyXP,true)
  say(victim.kind.toUpperCase()+' DOWN');continue
  }
  if(victim.guard&&!summit.remaining())surge()
@@ -1393,9 +1469,9 @@ function combat(dt,armed=true){
  victim.model.visible=false
  if(balloon===victim)balloon=null
  killLift(victim.guard?1:victim.bomber?.9:.4);earnXP(enemyXP)
- say((victim.bomber?'BOMBER':victim.bike?'OUTRIDER':'YETI')+' DOWN   /   +50 XP')
+ say((victim.bomber?'BOMBER':victim.bike?'OUTRIDER':'YETI')+' DOWN')
  }
- }else if(escort){escort.hp=Math.max(0,escort.hp-damage*power);if(escort.hp)continue;killCredit();killLift(.2);debris.disc(escort.model,b.v,1.2);escort.model.visible=false}else if(gun){
+ }else if(escort){escort.hp=Math.max(0,escort.hp-damage*power);if(escort.hp)continue;earnXP(20,true);killLift(.2);debris.disc(escort.model,b.v,1.2);escort.model.visible=false}else if(gun){
  boss.hit(gun,b.homing?tune.missile.damage*power:damage*power)
  if(!gun.hp){
  if(balloon===gun)balloon=null
@@ -1422,7 +1498,7 @@ function combat(dt,armed=true){
  if(!bag.hp){
  debris.ship(bag,b.v);surge();killLift(alpine?.8:.5);earnXP(enemyXP)
  if(bag===balloon)balloon=null
- say((hullHit?'HULL DESTROYED':'BALLOON POPPED')+'  /  +'+enemyXP+' XP')
+ say(hullHit?'HULL DESTROYED':'BALLOON POPPED')
  }
  }else if(b.bad){if(roll<=0)hurt(b.bike?tune.bike.damage:b.escort?tune.drone.damage:b.snow?tune[b.kind||'yeti'].damage:b.enemyGun?tune.fighter.damage:b.shell?tune.crown.damage:b.pirate?pirateStats().damage:b.homing?tune.fighter.impact:16);if(!menu.hidden||e?.skip)return}
  else{if(mode!=='flight'){score+=Math.min(e.hp,damage*power);decision={life:1.7}}e.hp-=damage*power;sound(240,.06);if(e.hp<=0){if(drill||mode!=='range'){reward(b.v);return}e.hp=1}}
@@ -1626,6 +1702,7 @@ function duel(dt,x,y){
 }
 function ready(){return e.hp<e.max*.55&&boost>tank*e.hp/e.max}
 function update(dt){
+ killChain.tick(dt)
  if(reveal&&(reveal.age+=dt)>1.45)reveal=null
  if(offer){offer.time-=dt;if(offer.time<=1e-8){pick(Math.floor(Math.random()*offer.choices.length),true);return}dt*=.18}
  if(decision)decision.life-=dt
@@ -1666,7 +1743,8 @@ function update(dt){
  debris.tick(dt);ragdolls.tick(dt);laser.step(dt)
  shake=Math.max(0,shake-dt)
  if(stage===1&&run<16)rail.travel(run+1.23)
- run+=dt;time+=dt;roll-=dt;inv-=dt;combo-=dt;note-=dt;flash-=dt
+ if(mode==='range'||mode==='close')smoothDuelAim(dt)
+ run+=dt;time+=dt;roll-=dt;inv-=dt;combo-=dt;note-=dt;flash-=dt;rescueFlash=Math.max(0,rescueFlash-dt)
  let x=Number(keys.d||tap.d||0)-Number(keys.a||tap.a||0),y=Number(keys.w||tap.w||0)-Number(keys.s||tap.s||0)
  if(!['intro','slam'].includes(mode)){
  if((tap.q||tap.e)&&roll<-.34){
@@ -1708,7 +1786,7 @@ function update(dt){
  raid.reset();balloon=null
  clear();say('THE THREE   /   BREAK THE ICE GATE')
  }
- if(alpine)mountainside.tick(p,air,dt,run,alpineFire,r=>{r.hp=0;debris.ship(r,air.v);surge();killLift(.8);earnXP(enemyXP);say('RIGGING CUT   /   +50 XP')},hurt,a=>{
+ if(alpine)mountainside.tick(p,air,dt,run,alpineFire,r=>{r.hp=0;debris.ship(r,air.v);surge();killLift(.8);earnXP(enemyXP);say('RIGGING CUT')},hurt,a=>{
  if(roll>0||inv>0||!menu.hidden)return false
  air.cool=.38;air.grip=air.chain=air.rescue=air.recovery=0
  chase.diving=chase.committed=chase.rebound=false
@@ -1720,7 +1798,7 @@ function update(dt){
  a.fell=false;burst(a.position,38)
  if(a.guard&&!summit.remaining())surge()
  if(balloon===a)balloon=null
- killLift(a.guard?1:.4);earnXP(enemyXP);say('YETI FALL   /   +50 XP')
+ killLift(a.guard?1:.4);earnXP(enemyXP);say('YETI FALL')
  }
  if(!menu.hidden)return
  if(stage===3){
@@ -1968,6 +2046,76 @@ function drawDuelReticle(){
   g.beginPath();g.moveTo(-9,-5);g.lineTo(0,0);g.lineTo(-9,5);g.stroke();g.restore()
  }
 }
+function activeHazardWarnings(flight,visibleShots){
+ const notices=[]
+ const add=(priority,title,action,urgent=false,progress)=>notices.push({priority,title,action,urgent,progress})
+ const dodge=padActive?'LB / RB':'Q / E'
+ const boostKey=padActive?'L3':'SHIFT'
+ const movement=flight?air.v:pilot.v
+ let missileTime=Infinity,pirateTime=Infinity,fireTime=Infinity
+ for(const b of visibleShots){
+  if(!b.bad||b.evaded||b.ttl<=b.life)continue
+  const offset=b.m.position.clone().sub(p),distance=offset.length()
+  if(distance>(flight?310:17))continue
+  const relative=b.v.clone().multiplyScalar(b.rate||0).sub(movement)
+  const t=clamp(-offset.dot(relative)/Math.max(.001,relative.lengthSq()),0,2.5)
+  const miss=offset.clone().addScaledVector(relative,t).length()
+  if(b.homing){
+   const eta=distance/Math.max(1,b.rate||50)
+   if(eta<2.8||miss<(flight?35:2.5)){
+    if(b.pirate)pirateTime=Math.min(pirateTime,eta)
+    else missileTime=Math.min(missileTime,eta)
+   }
+  }else if(miss<(flight?8:1.1)&&t<1.8)fireTime=Math.min(fireTime,t)
+ }
+ if(missileTime<Infinity)add(95,'MISSILE INBOUND','DODGE '+dodge+'  /  CHANGE DIRECTION',true,missileTime/2.8)
+ if(pirateTime<Infinity)add(82,'PIRATE ROCKET SALVO','STRAFE OR DODGE '+dodge,pirateTime<1.2,pirateTime/2.8)
+ if(fireTime<Infinity)add(79,'INCOMING ROUNDS','CHANGE COURSE OR DODGE '+dodge,fireTime<.8,fireTime/1.8)
+ if(!flight)return notices.sort((a,b)=>b.priority-a.priority)
+ const floor=stage===3?city.height(p.x,p.z):alpine?elevation(p.x,-p.z):bed(-p.z)
+ const altitude=p.y-floor
+ const fallTime=altitude/Math.max(1,-air.v.y)
+ const landing=p.clone().addScaledVector(air.v,Math.min(2.3,fallTime))
+ const wallApproach=stage===3?city.solid(landing):alpine?
+  slope(landing.x,-landing.z).y<.84:
+  landing.x<wall(-landing.z,landing.y-bed(-landing.z),-1)+3||landing.x>wall(-landing.z,landing.y-bed(-landing.z),1)-3
+ if(air.v.y<-6&&fallTime<2.3&&!air.rescue&&!air.grip&&!wallApproach)
+  add(110,'GROUND IMPACT RISK','PULL UP  /  '+boostKey+' BOOST',true,fallTime/2.3)
+ if(air.down)add(103,'LIFT LOST','RECOVER WITH '+boostKey+' OR REACH A GRIND SURFACE',true)
+ else if(stall&&air.v.length()<11&&!air.grip&&!air.rescue)add(88,'STALL WARNING','BUILD AIRSPEED  /  AIM DOWN SLIGHTLY',true)
+
+ if(!air.grip&&!air.rescue&&air.v.length()>22){
+  const end=p.clone().addScaledVector(air.v,.85)
+  const collision=stage===3?[.25,.5,.75,1].some(t=>city.solid(p.clone().lerp(end,t))):terrainHit(p,end)
+  if(collision&&fallTime>=2.3)add(80,'TERRAIN AHEAD','TURN OR LINE UP A GRIND',true)
+ }
+ if(boss.warning)add(101,'BOSS AIR BLAST','BREAK AWAY FROM THE SHIP',true,boss.warning/.7)
+ if(stage===3&&city.chainWarning)add(105,'CHAIN SLAM','STRAFE OUT OF THE SWING',true)
+ if(stage===3&&city.warning)add(92,'ARROW STORM','BREAK AWAY FROM THE VOLLEY',true)
+ if(alpine&&[...mountainside.yeti,...summit.guards].some(a=>a.hp&&a.leap&&!a.leap.hit&&a.position.distanceTo(p)<220))
+  add(98,'YETI LEAP','BREAK SIDEWAYS  /  DODGE '+dodge,true)
+ if(raid.warning)add(91,raid.target.napalm?'NAPALM RUN INCOMING':'BOMBERS INCOMING',
+  'STRAFE CLEAR  /  '+raid.warning.toFixed(1)+'S TO RELEASE',true,raid.warning/raid.duration)
+ if(raid.fire>0)add(86,'BURNING NAPALM','CLIMB ABOVE THE FIRE AND SMOKE',true)
+ const bombNear=[...raid.bombs,...cityRaid.bombs].some(b=>b.shell.visible&&
+  Math.hypot(b.ring.position.x-p.x,b.ring.position.z-p.z)<Math.min(105,tune.bomber.radius)&&p.y-b.ring.position.y<50)
+ if(bombNear)add(99,'BOMB IMPACT ZONE','CLIMB ABOVE THE BLAST OR STRAFE',true)
+ if(hazards.hazards.some(a=>a.velocity&&Math.hypot(a.m.position.x-p.x,a.m.position.z-p.z)<65&&a.m.position.y>p.y-15))
+  add(94,'BOMBS DROPPING','MOVE OUT OF THE ATTACK COLUMN',true)
+ if(hazards.hazards.some(a=>!a.velocity&&Math.hypot(a.m.position.x-p.x,a.m.position.z-p.z)<25&&Math.abs(a.m.position.y-p.y)<75))
+  add(98,'EXPLOSION COLUMN','STRAFE CLEAR',true)
+ if(stage===1&&!boss.active&&lakes.some(d=>-p.z>=d-280&&-p.z<=d+lakeLength))
+  add(66,'DOWNDRAFT LAKE','STICK TO THE SHIPS  /  GRIND TO CROSS')
+ if(state.downdraft>.12)add(85,'WALL DOWNDRAFT','STEER TOWARD THE FREIGHTER',true)
+ if(alpine&&air.snow>.4)add(57,'SNOWDRIFT','AERO LIFT REDUCED  /  MOVE CLEAR')
+ if(stage===3&&cityGuard.warning>0)add(64,'WAVE INCOMING','CITY DEFENCES AHEAD')
+ if(stage===3&&cityRaid.active){
+ const count=cityRaid.units.filter(u=>u.hp>0).length
+ if(count)add(74,count===10?'TEN BOMBERS INBOUND':count+' BOMBERS ACTIVE','WATCH FOR FALLING BOMBS')
+ }
+ if(e&&chase.warning&&!leaving)add(75,'DUEL APPROACH','HOLD '+(padActive?'B':'R')+' TO AVOID',false,chase.warning/warningTime)
+ return notices.sort((a,b)=>b.priority-a.priority)
+}
 function render(dt){
  const flight=mode==='flight',title=!menu.hidden&&menu.innerText.includes('RAIDER')
  if(flight)pips.sample([e,ambushMate,...targets,...mountainside.drones,...cityGuard.units,...cityRaid.units],dt)
@@ -2029,7 +2177,7 @@ function render(dt){
  player.rotation.z=boarding?(trainState.bank||0):roll>0?rollDir*roll*15.708:flight?air.bank:clamp(-pilot.v.x*.025+pilot.spin,-1.1,1.1)
   player.rotation.y+=dt*10
  for(let m of foes){m.rotation.y-=dt*9;m.rotation.z=flight?.24*Math.sin(run*3):clamp(-rival.v.x*.025+rival.spin,-1.1,1.1)}
- ships.update(p,run,menu.hidden?0:dt)
+ if(valley.visible&&!alpine)ships.update(p,run,menu.hidden?0:dt)
  spin(air,p,run,flight&&menu.hidden,audio,preferences.lines)
  drawEffects(p,air,run,stage!==3&&flight&&!title,menu.hidden?0:dt)
  if(alpine){
@@ -2043,14 +2191,22 @@ function render(dt){
  }
  contrails.draw()
  const chaseShot=followSalvo(cam,shots,flight&&keys.v&&menu.hidden,dt,q=>stage===3?city.solid(q):alpine?q.y<elevation(q.x,-q.z):q.y<bed(-q.z)||q.x<wall(-q.z,q.y-bed(-q.z),-1)||q.x>wall(-q.z,q.y-bed(-q.z),1))
- // Keep nearby flares small enough to reveal the fins and engine bell.
- for(const b of shots)if(b.homing){
- const scale=T.MathUtils.clamp(cam.position.distanceTo(b.m.position)/48,.09,1)
- for(const part of b.m.children)if(part.isSprite){
- part.userData.flareSize??=part.scale.clone()
- part.scale.copy(part.userData.flareSize).multiplyScalar(scale)
+ cam.updateMatrixWorld()
+ projection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+ view.setFromProjectionMatrix(projection)
+ drawShots(shots,cam,view)
+ if(valley.visible){
+ localEye.copy(cam.position).sub(valley.position)
+ projection.makeTranslation(valley.position).premultiply(cam.matrixWorldInverse).premultiply(cam.projectionMatrix)
+ view.setFromProjectionMatrix(projection)
+ for(const m of valley.children)if(m.userData.land){
+ if(!m.geometry.boundingBox)m.geometry.computeBoundingBox()
+ m.visible=view.intersectsBox(m.geometry.boundingBox)
  }
+ ships.detail(localEye)
+ if(alpine)mountainside.visibility(view,cam)
  }
+ if(city.root.visible){city.visibility(cam.position,view);cityGuard.draw(view)}
  skyCam.projectionMatrix.copy(cam.projectionMatrix)
  skyCam.quaternion.copy(cam.quaternion)
  speedFX.begin(cam,air,preferences,dt,state.turbo,flight&&menu.hidden&&!transition,chaseShot)
@@ -2058,7 +2214,7 @@ function render(dt){
  renderer.render(skyScene,skyCam)
  renderer.clearDepth()
  renderer.render(scene,cam)
- if(flight)speedFX.finish(cam,chaseShot?.m||player,[player,e,ambushMate,...ships.raiders.map(r=>r.group),...targets.map(t=>t.model),...mountainside.drones.map(d=>d.model),...shots.map(b=>b.m),boss.active?boss.ship:null])
+ if(flight)speedFX.finish(cam,chaseShot?.m||player,[player,e,ambushMate,...(valley.visible?ships.raiders.map(r=>r.group).concat(targets.map(t=>t.model)):[]),...shots.filter(b=>b.snow).map(b=>b.m),boss.active?boss.ship:null])
  g.clearRect(0,0,W,H)
  if(!menu.hidden)return
  if(flight&&preferences.lines)speedFX.streaks(g,W,H)
@@ -2138,6 +2294,7 @@ function render(dt){
  }
  }
  g.restore()
+ if(rescueFlash>0){g.fillStyle='rgba(255,25,35,'+(rescueFlash*.65)+')';g.fillRect(0,0,W,H)}
  if(flash>0){g.fillStyle='rgba(255,223,155,'+flash*4+')';g.fillRect(0,0,W,H)}
  if(mode==='close'){
  for(const [body,pos,color] of [[pilot,p,ice],[rival,e.position,red]]){
@@ -2331,21 +2488,12 @@ function render(dt){
  }
  }
  if((raid.fire>0||raid.target.hp)&&flight&&!warn&&!air.down&&!summit.active)status=!raid.target.napalm?'BOMB RUN   /   CLIMB ABOVE THE BLAST':raid.lifted?'FIRE UPDRAFT   /   SPENT':'NAPALM   /   CLIMB ABOVE FOR LIFT'
- if(raid.warning&&flight){
- const x=W/2,y=36
- g.fillStyle='#261811e6';g.fillRect(x-146,y-24,292,43)
- label((raid.target.napalm?'NAPALM':'BOMBERS')+' HEAD-ON  /  '+raid.warning.toFixed(1)+' S',x,y-5,raid.target.napalm?amber:ice,15)
- label(padActive?'LEFT STICK  STRAFE CLEAR OF THE MARKED LANE':'A / D  STRAFE CLEAR OF THE MARKED LANE',x,y+11,'#fff0d6',10)
- bar(x-146,y+19,292,100*raid.warning/raid.duration,amber)
- }
  if(boss.active&&!boss.warning&&boss.cooldown>0)label('AIR BLAST    '+boss.cooldown.toFixed(1)+' s',W/2,86,ice,12)
  if(incoming){
  const remaining=incoming.ttl-incoming.life
  const urgent=remaining<=1
  const cue=padActive?'LB / RB':mode==='range'||mode==='close'?'RMB  /  Q E':'Q  /  E'
  status=urgent?'DODGE NOW    '+cue:'MISSILE INBOUND    '+remaining.toFixed(1)+' s'
- g.fillStyle='#240f18df';g.fillRect(W/2-110,45,220,35)
- bar(W/2-102,69,204,remaining/1.65*100,urgent?red:amber)
  const [mx,my]=project(incoming.m.position)
  const ix=clamp(mx,32,W-32),iy=clamp(my,100,H-32)
  g.save();g.strokeStyle=urgent?red:amber;g.lineWidth=3
@@ -2361,7 +2509,8 @@ function render(dt){
  }
  const briefing=flight&&preferences.hints&&!drill&&stage===1&&run<23
  if(padActive)status=status.replaceAll('RMB MOMENTUM DODGE','LB / RB DODGE').replaceAll('LMB','RT').replaceAll('RMB','LT').replaceAll('Q / E','LB / RB').replaceAll('Q E','LB / RB').replaceAll('SHIFT','L3').replaceAll('HOLD R ','HOLD B ').replaceAll('SPACE','A')
- if(!offer&&(!raid.warning||!flight)&&(!briefing||warn||stall||note>0)&&stage!==3)label(status.toUpperCase(),W/2,decision?.life>0?79:64,warn||stall?red:amber,13)
+ const hazardNotices=activeHazardWarnings(flight,visibleShots)
+ if(!offer&&!hazardNotices.length&&!warn&&!stall&&(!briefing||note>0)&&stage!==3)label(status.toUpperCase(),W/2,decision?.life>0?79:64,amber,13)
  if(flight){
  if(stage===1)for(const pad of frigatePads.pads){
  if(!pad.group.visible||p.distanceTo(pad.group.position)>180)continue
@@ -2448,18 +2597,7 @@ function render(dt){
  label(text,W/2,H*.21,color,17);g.restore()
  }
  if(menu.hidden){
- if(flight&&stage===1&&!boss.active){
- const lake=lakes.find(d=>-p.z>=d-280&&-p.z<=d+lakeLength)
- if(lake!==undefined){
- g.save();g.fillStyle='#26170dec';g.fillRect(W*.23,7,W*.54,39)
- g.strokeStyle=amber;g.lineWidth=2;g.strokeRect(W*.23,7,W*.54,39)
- label('⚠ DOWNDRAFT LAKE / STICK TO THE SHIPS',W/2,33,amber,Math.min(22,W/32))
- g.restore()
- }
- }
  if(stage===3){
- if(cityGuard.warning>0)label('⚠ WAVE INCOMING',W/2,30,amber,22)
- if(cityRaid.active)label('BOMBER RUN / TEN INBOUND',W/2,54,amber,15)
  for(const u of cityRaid.units)if(u.hp>0){
  const [x,y,z]=project(u.position)
  if(z>=1||!cityGuard.clearPath(p,u.position))continue
@@ -2478,7 +2616,7 @@ function render(dt){
  const turn=Math.atan2(delta.dot(air.right),delta.dot(air.aim))
  const route=city.vulnerable?'FINISH THE HEART':city.returning?'CHASE THE CASTLE  /  '+Math.floor(city.progress*100)+'%':'ATTACK THE HEART'
  label((Math.abs(turn)>1?(turn>0?'TURN RIGHT  >  ':'<  TURN LEFT  '):'')+route+'  '+Math.round(delta.length())+' M',W/2,72,ice,13)
- label(city.chainWarning?'CHAIN SLAM  /  STRAFE':city.warning?'ARROW STORM  /  BREAK AWAY':city.returning&&!city.vulnerable&&city.target.hp<=city.target.max*.25?'HEART SHIELDED  /  STAY CLOSE':'SKY CITADEL',W/2,35,city.warning||city.chainWarning?red:amber,15)
+ label(city.returning&&!city.vulnerable&&city.target.hp<=city.target.max*.25?'HEART SHIELDED  /  STAY CLOSE':'SKY CITADEL',W/2,35,amber,15)
  }else label(p.y<410?'CLIMB TO THE CITADEL  /  '+Math.round(410-p.y)+' M ABOVE':'REACH THE INNER WALLS',W/2,66,amber,14)
  }
  if(!offer&&decision?.life>0)label(score>0?'DUEL WIN':score<0?'DUEL LOSS':'EVEN CLASH',W/2,55,score>0?'#ffd04d':red,28)
@@ -2492,19 +2630,8 @@ function render(dt){
  if(dualTime>0)label(mode==='range'?'DUAL FIRE / SUSPENDED':'DUAL FIRE  '+Math.ceil(dualTime)+' S',W/2,raid.warning?H*.76:146,amber,15)
  }
  if(flight){
- if(e&&chase.warning&&!leaving){
- const y=H*.34,x=W/2
- g.save();g.shadowColor='#000';g.shadowBlur=5
- g.fillStyle='#071923bf';g.beginPath();g.roundRect(x-123,y-21,246,66,9);g.fill()
- label('DUEL APPROACH  /  '+Math.ceil(p.distanceTo(e.position))+' M',x,y,amber,15)
- bar(x-94,y+8,188,100*chase.warning/warningTime,amber)
- label('HOLD R TO AVOID',x,y+36,'white',12)
- g.restore()
- }
  compass(g,W,H,p,air.yaw,[e,ambushMate,city.target,...cityGuard.units,...ships.raiders,...targets,...mountainside.drones,...(boss.active?boss.guns:[])],run)
  if(air.grip)grindDial(g,Math.min(W-42,W/2+Math.min(200,W*.23)),H-145,air,tune.terrain,grindLaunchPower(air)**2/(2*tune.flight.gravity))
- if(raid.warning&&(warn||stall))label(warn?'INCOMING FIRE':'STALL WARNING',W/2,145,red,13)
- else if(warn||stall||boss.warning)warningPulse(g,W,H,run,warn?'INCOMING FIRE':boss.warning?'AIR BLAST':'STALL WARNING')
  }
  if(mode==='intro'&&time<clashTime){
  const x=W/2,y=H*.30
@@ -2518,10 +2645,24 @@ function render(dt){
  'RIGHT STICK AIM / STRIKE  •  RT STRIKE  •  LB / RB DODGE  •  B DISENGAGE'
  label(hint,W/2,H-12,ice,11)
  }
- if(menu.hidden&&padActive&&offer)label('D-PAD  ←  ↑  →  SELECT UPGRADE',W/2,H*.83,ice,14)
+ if(menu.hidden){
+ const alert=hazardNotices[0]
+ if(alert?.urgent&&alert.title!==lastHazard&&run-hazardChime>.75){sound(690,.13,940);hazardChime=run}
+ lastHazard=alert?.title??''
+ drawHazardWarnings(g,W,H,hazardNotices,run,!!offer);drawKillFeedback(g,W,H,killChain)
+ }
  if(!offer&&!reveal)skillHUD(g,W,H,{gear,stats,power,side,vert,dualTime,wings:air.wings,reward:stage===rewardStage?canyonReward:''})
  if(reveal&&!offer)upgradeHUD(g,W,H,preferences.hud,reveal.choices,0,performance.now()/1000,reveal)
- if(offer)upgradeHUD(g,W,H,preferences.hud,offer.choices,offer.time,performance.now()/1000)
+ if(offer){
+ upgradeHUD(g,W,H,preferences.hud,offer.choices,offer.time,performance.now()/1000,null,offer.selected??0)
+ const card=upgradeLayout(W,H,offer.choices.length)[0]
+ label(padActive?'LB / RB  OR  ← / →   •   ↑ CONFIRM':'CLICK A CARD OR PRESS 1 / 2 / 3',W/2,card.y+card.h+23,ice,14)
+ if(!padActive&&document.pointerLockElement&&offer.cursor){
+  const {x,y}=offer.cursor
+  g.save();g.fillStyle='#fff5d8';g.strokeStyle='#13252e';g.lineWidth=2
+  g.beginPath();g.moveTo(x,y);g.lineTo(x+4,y+19);g.lineTo(x+9,y+12);g.lineTo(x+16,y+12);g.closePath();g.fill();g.stroke();g.restore()
+ }
+ }
  g.shadowBlur=0
 }
 start()

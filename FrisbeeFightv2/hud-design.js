@@ -133,13 +133,20 @@ export function pilotHUD(g,W,H,style,s){
  }
  g.restore()
 }
-export function upgradeHUD(g,W,H,style,choices,time,clock,reveal=null){
+export function upgradeLayout(W,H,count){
+ const w=Math.min(300,(W-28)/count),h=Math.min(143,H*.28),top=Math.max(12,H*.46-h/2)
+ return Array.from({length:count},(_,i)=>({x:W/2+(i-(count-1)/2)*w-w/2+4,y:top,w:w-8,h}))
+}
+export function upgradeHit(W,H,count,x,y){
+ return upgradeLayout(W,H,count).findIndex(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)
+}
+export function upgradeHUD(g,W,H,style,choices,time,clock,reveal=null,selection=-1){
  const t=themes[Math.max(0,hudStyles.indexOf(style))]
- const w=Math.min(300,(W-28)/choices.length),h=Math.min(143,H*.28), top=Math.max(12,H*.34-h/2)
+ const layout=upgradeLayout(W,H,choices.length)
  g.save()
  for(const [i,[name,detail]] of choices.entries()){
- const x=W/2+(i-(choices.length-1)/2)*w-w/2+4
- const selected=reveal?.index===i
+ const {x,y:top,w:cardWidth,h}=layout[i],w=cardWidth+8
+ const selected=reveal?reveal.index===i:selection===i
  g.save()
  if(reveal)g.globalAlpha=selected?clamp((1.45-reveal.age)/.36):clamp(1-reveal.age/.48)
  const shimmer=.6+.4*Math.sin(clock*4+i)
@@ -154,7 +161,7 @@ export function upgradeHUD(g,W,H,style,choices,time,clock,reveal=null){
  g.strokeStyle='#fff4b1';g.lineWidth=4;g.stroke()
  g.fillStyle='rgba(255,210,83,'+(.1+shimmer*.16)+')';g.fill()
  }
- text(g,selected?'AUTO PICK':'['+(i+1)+']  '+['◆','✦','✧'][i],x+w/2-4,top+24,19,t.gold,'center',t.font)
+ text(g,selected?(reveal?(reveal.automatic?'AUTO PICK':'INSTALLED'):'SELECTED  ['+(i+1)+']'):'['+(i+1)+']  '+['◆','✦','✧'][i],x+w/2-4,top+24,Math.min(19,cardWidth*.115),t.gold,'center',t.font)
  text(g,name.toUpperCase(),x+w/2-4,top+51,Math.min(20,w/14),'#fff6db','center',t.font)
  detail.replace(/<strong[^>]*>/g,'').replace(/<\/strong>/g,'').split('<br>').forEach((line,j)=>{
  const value=line.replace(/<[^>]*>/g,'').replace(/WEAPON DAMAGE/i,'DAMAGE').replace(/HORIZONTAL REACH/i,'H REACH').replace(/VERTICAL REACH/i,'V REACH').replace(/STRIKE DAMAGE/i,'STRIKE').toUpperCase()

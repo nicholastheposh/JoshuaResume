@@ -1,10 +1,12 @@
+import {fleetInstances} from './fleet-instances.js'
 import * as T from 'three'
 import {outrider} from './outrider.js'
 import {disk} from './world.js'
 import {tune} from './tuning.js'
 const V=T.Vector3
 export function cityDefense(root,city){
- const units=[]
+ const units=[],template=disk(true)
+ template.removeFromParent()
  let next=0,active=-1,warning=0
  // Squadrons enter the avenue from cross streets, at different elevations.
  for(let i=0;i<10;i++){
@@ -12,14 +14,15 @@ export function cityDefense(root,city){
  for(let j=0;j<7;j++){
  const kind=j<2?'fighter':j<5?'escort':'bike'
  const rider=kind==='bike'?outrider(root,0):null
- const model=rider?rider.target.model:disk(true)
- root.add(model)
+ const model=rider?rider.target.model:template.clone()
+ if(rider)root.add(model)
  if(kind==='escort')model.scale.setScalar(.7)
  if(kind==='fighter')model.scale.setScalar(1.5)
  const unit={model,rider,position:model.position,cityUnit:true,kind,bike:kind==='bike',hp:0,max:0,sector,wave:i,side:(i+j)%2?1:-1,slot:j,velocity:new V(),used:false,dead:false}
  units.push(unit);model.visible=false
  }
  }
+ const draw=fleetInstances(root,template,units.filter(u=>!u.bike),1)
  function reset(){
  next=warning=0;active=-1
  for(const u of units){u.hp=0;u.used=u.dead=false;u.entry=null;u.model.visible=false}
@@ -100,5 +103,5 @@ export function cityDefense(root,city){
  }
  }
  function defeat(u){if(u.wave!==undefined){u.dead=true;u.hp=0;u.model.visible=false}}
- return {units,reset,tick,clearPath,defeat,get warning(){return warning},get active(){return active}}
+ return {units,draw,reset,tick,clearPath,defeat,get warning(){return warning},get active(){return active}}
 }

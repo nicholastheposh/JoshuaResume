@@ -1,3 +1,4 @@
+import {batchParts} from './static-batch.js'
 import {alpine} from './canyon.js'
 import {shoreFog} from './shore.js'
 import {cascadeMist} from './spray.js'
@@ -41,7 +42,9 @@ export function effects(root,scene,skyScene){
  }
  const wash=part(frame,new T.CylinderGeometry(5,7,10,24,1,true),new T.MeshBasicMaterial({color:0x97fff6,transparent:true,opacity:.065,depthWrite:false,side:T.DoubleSide}))
  wash.position.y=-5.5
+ batchParts(rotor);batchParts(frame)
  }
+ batchParts(slab)
  }
  const ribbon=[]
  for(let i=0;i<2;i++){

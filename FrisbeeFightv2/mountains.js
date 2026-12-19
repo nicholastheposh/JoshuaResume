@@ -1,3 +1,5 @@
+import {batchParts} from './static-batch.js'
+import {fleetInstances} from './fleet-instances.js'
 import {fitPlates} from './plating.js'
 import {tune} from './tuning.js'
 import {snowfall} from './weather.js'
@@ -75,7 +77,7 @@ export function mountains(root,sky,ships){
  body(drone,0,.25,0,.62,.25,.62,hot)
  drone.add(new T.Mesh(new T.TorusGeometry(1.23,.12,6,24).rotateX(Math.PI/2),hot))
  for(let i=0;i<12;i++){
- const model=drone.clone();zone.add(model)
+ const model=drone.clone()
  drones.push({model,position:model.position,hp:0})
  }
  for(const r of ships.raiders){
@@ -101,21 +103,43 @@ export function mountains(root,sky,ships){
  trim.position.set(s*3.54,-19,i*2.3);kit.add(trim)
  }
  }
+ const ropeMaterial=new T.MeshBasicMaterial({color:0xffbe44})
  for(const x of [-3,3])for(const z of [-9,0,9]){
- const rope=new T.Mesh(new T.CylinderGeometry(.14,.14,10,6),new T.MeshBasicMaterial({color:0xffbe44}))
+ const rope=new T.Mesh(new T.CylinderGeometry(.14,.14,10,6),ropeMaterial)
  rope.position.set(x,-11,z);kit.add(rope)
  }
+ batchParts(kit)
  }
  const skyline=new T.MeshBasicMaterial({color:0x91b4cf,fog:false,toneMapped:false})
  const cityParts=[]
  ships.city.traverse(m=>{if(m.isMesh)cityParts.push([m,m.material])})
- const mist=new T.Group();zone.add(mist)
- const vapor=new T.SpriteMaterial({map,color:0xc6e0f8,transparent:true,opacity:.125,depthWrite:false})
+ const clouds=[],forest=new T.Group()
+ const vapor=new T.MeshBasicMaterial({map,color:0xc6e0f8,transparent:true,opacity:.125,depthWrite:false})
+ const mist=new T.InstancedMesh(new T.PlaneGeometry(),vapor,75*13)
+ mist.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ zone.add(mist,forest)
  for(let j=0;j<75;j++)for(let i=-6;i<=6;i++){
- const cloud=new T.Sprite(vapor)
- cloud.position.set(i*158+70*Math.cos(j*3.41+i),grade(j*102)+19+10*Math.sin(i*23+j),-j*102+48*Math.cos(i*21))
- cloud.scale.set(330,38+17*Math.sin(j+i),1)
- mist.add(cloud)
+ clouds.push({point:new V(i*158+70*Math.cos(j*3.41+i),grade(j*102)+19+10*Math.sin(i*23+j),-j*102+48*Math.cos(i*21)),
+ size:new V(330,38+17*Math.sin(j+i),1)})
+ }
+ const canopy=(r,h,y)=>mergeGeometries([0,1,2].map(n=>new T.ConeGeometry(r-n,h,6).translate(0,y+n*3,0)))
+ const pine=canopy(4,10,4),snowcap=canopy(3.65,9,5)
+ const distant=new T.ConeGeometry(4,16,5).translate(0,7,0)
+ const frost=new T.ConeGeometry(3.65,15,5).translate(0,8,0)
+ const needles=new T.MeshLambertMaterial({color:0x224854}),ice=new T.MeshLambertMaterial({color:0xddefff})
+ const drawDrones=fleetInstances(zone,drone,drones,2)
+ const cloudBound=new T.Sphere(new V(),169)
+ function visibility(view,cam){
+ drawDrones(view)
+ let n=0
+ for(const {point,size} of clouds){
+ cloudBound.center.copy(point).add(mist.position)
+ if(!view.intersectsSphere(cloudBound))continue
+ mist.setMatrixAt(n++,tmp.matrix.compose(point,cam.quaternion,size))
+ }
+ mist.count=n;mist.visible=n>0
+ if(n){mist.instanceMatrix.needsUpdate=true;mist.computeBoundingSphere()}
+
  }
  function setup(on){
  gate.reset()
@@ -138,7 +162,9 @@ export function mountains(root,sky,ships){
  wings.push(new V(o.x,o.h+8,-o.d))
  perch(yeti[i],o,rare.includes(i))
  })
- const trees=[],banks=[]
+ forest.traverse(m=>{if(m.isInstancedMesh)m.dispose()})
+ forest.clear()
+ const cells=new Map()
  let seed=92837
  const rand=()=>((seed=seed*16807%2147483647)/2147483647)
  for(let i=0;i<870;i++){
@@ -147,18 +173,32 @@ export function mountains(root,sky,ships){
  const x=x0+rand()*76-38,z=d0+rand()*76-38,y=elevation(x,z)
  if(y>940||y-grade(z)>68||slope(x,z).y<.964||Math.abs(x)<30)continue
  const scale=.65+1.32*rand()
- for(let n=0;n<3;n++){
- trees.push(new T.ConeGeometry((4-n)*scale,10*scale,6).translate(x,y+(4+n*3)*scale,-z))
- if(y>781)banks.push(new T.ConeGeometry((3.65-n)*scale,9*scale,6).translate(x,y+(5+n*3)*scale,-z))
+ const key=Math.floor(x/320)+100*Math.floor(z/320)
+ if(!cells.has(key))cells.set(key,{trees:[],banks:[],bounds:new T.Box3()})
+ const cell=cells.get(key),point=new V(x,y,-z)
+ cell.bounds.expandByPoint(point)
+ const matrix=new T.Matrix4().makeScale(scale,scale,scale).setPosition(point)
+ cell.trees.push(matrix)
+ if(y>781)cell.banks.push(matrix)
  }
  }
+ for(const {trees,banks,bounds} of cells.values()){
+ const lod=new T.LOD()
+ bounds.getCenter(lod.position)
+ function layer(geometry,material,items){
+ const mesh=new T.InstancedMesh(geometry,material,items.length)
+ items.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix))
+ mesh.position.copy(lod.position).negate()
+ return mesh
  }
- if(zone.pines){zone.remove(zone.pines);zone.pines.geometry.dispose();zone.pines.material.dispose()}
- zone.pines=new T.Mesh(mergeGeometries(trees),new T.MeshLambertMaterial({color:0x224854}))
- zone.add(zone.pines)
- if(zone.banks){zone.remove(zone.banks);zone.banks.geometry.dispose();zone.banks.material.dispose()}
- zone.banks=new T.Mesh(mergeGeometries(banks),new T.MeshLambertMaterial({color:0xddefff}))
- zone.add(zone.banks)
+ for(const far of [false,true]){
+ const group=new T.Group()
+ group.add(layer(far?distant:pine,needles,trees))
+ if(banks.length)group.add(layer(far?frost:snowcap,ice,banks))
+ lod.addLevel(group,far?530:0,.1)
+ }
+ forest.add(lod)
+ }
  }
  setup(false)
  function tick(p,air,dt,t,shoot,cut,hit,grab){
@@ -210,11 +250,11 @@ export function mountains(root,sky,ships){
  for(let i=0;i<flakeGeo.drawRange.count;i++)xyz.setXYZ(i,p.x+T.MathUtils.euclideanModulo(i*53.97+drift.x,100)-50,p.y+30-T.MathUtils.euclideanModulo(i*47.2+t*12-drift.y*.5,60),p.z+T.MathUtils.euclideanModulo(i*17.89+drift.z,110)-55)
  xyz.needsUpdate=true
  blizzard.visible=p.y>460||-p.z>1700
- for(let i=0;i<4000;i++){
+ if(blizzard.visible)for(let i=0;i<4000;i++){
  const z=Math.floor(-p.z/349+i%4)*349+87-22*Math.sin(t*.45)+61*Math.sin(i*15.43)
  cloudPos.setXYZ(i,p.x+T.MathUtils.euclideanModulo(i*73.654+drift.x,1180)-590,Math.max(810,grade(z)+580)-(i*26.271+t*17)%Math.min(590,Math.max(0,grade(z)-320)+1),-z)
  }
- cloudPos.needsUpdate=true
+ if(blizzard.visible)cloudPos.needsUpdate=true
  }
- return {setup,tick,draw,drones,yeti,gate}
+ return {setup,tick,draw,visibility,drones,yeti,gate}
 }
