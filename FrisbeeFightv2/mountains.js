@@ -2,7 +2,7 @@ import {batchParts} from './static-batch.js'
 import {fleetInstances} from './fleet-instances.js'
 import {fitPlates} from './plating.js'
 import {tune} from './tuning.js'
-import {snowfall} from './weather.js'
+import {snowfall,snowBanks} from './weather.js'
 import {summit} from './summit.js'
 import {summits as mountainsData,elevation,slope,grade} from './range.js'
 import {makeYeti,perch,animateYeti} from './yeti.js'
@@ -115,6 +115,11 @@ export function mountains(root,sky,ships){
  ships.city.traverse(m=>{if(m.isMesh)cityParts.push([m,m.material])})
  const clouds=[],forest=new T.Group()
  const vapor=new T.MeshBasicMaterial({map,color:0xc6e0f8,transparent:true,opacity:.125,depthWrite:false})
+ let bankClock=0
+ const banks=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,transparent:true,opacity:.37,depthWrite:false, fog:true}),20*32)
+ banks.frustumCulled=false;banks.count=0;zone.add(banks)
+ const bankPoint=new V(),bankSize=new V()
+ const shades=[0x58759b,0x8cadca,0xffffff,0xc9ebff].map(c=>new T.Color(c))
  const mist=new T.InstancedMesh(new T.PlaneGeometry(),vapor,75*13)
  mist.instanceMatrix.setUsage(T.DynamicDrawUsage)
  zone.add(mist,forest)
@@ -131,6 +136,21 @@ export function mountains(root,sky,ships){
  const cloudBound=new T.Sphere(new V(),169)
  function visibility(view,cam){
  drawDrones(view)
+ let visible=0
+ snowBanks(bankClock,(x,y,d,i)=>{
+  cloudBound.center.set(x,y,-d)
+  if(!view.intersectsSphere(cloudBound)||cam.position.distanceToSquared(cloudBound.center)>1450**2)return
+  for(let j=0;j<32;j++){
+   const a=j*2.4+i+bankClock*(.27+.04*(j%3)),h=Math.sin(a*.8+j)
+   const ribbon=j>=23
+   bankPoint.set(x+Math.cos(a)*85,y+44*h,-d+Math.sin(a)*67)
+   bankSize.set(ribbon?160:115+40*Math.cos(a),ribbon?4+3*Math.sin(a):87+24*h,1)
+   banks.setMatrixAt(visible,tmp.matrix.compose(bankPoint,cam.quaternion,bankSize))
+   banks.setColorAt(visible++,shades[ribbon?2:h<-.3?0:h<.2?1:3])
+  }
+ })
+ banks.count=visible;banks.instanceMatrix.needsUpdate=true
+ if(banks.instanceColor)banks.instanceColor.needsUpdate=true
  let n=0
  for(const {point,size} of clouds){
  cloudBound.center.copy(point).add(mist.position)
@@ -203,7 +223,7 @@ export function mountains(root,sky,ships){
  setup(false)
  function tick(p,air,dt,t,shoot,cut,hit,grab){
  const d=-p.z
- air.snow=snowfall(p.y,d,t,air.weather.storm)
+ air.snow=snowfall(p.y,d,t,air.weather.storm,p.x);bankClock=t
  gate.tick(p,air,dt,t,shoot,hit,grab)
  for(const r of ships.raiders){
  if(!r.hp)continue
@@ -225,7 +245,7 @@ export function mountains(root,sky,ships){
  b.age+=dt;b.cd-=dt
  if(b.age>12||p.distanceTo(b.position)>265){b.model.visible=false;b.hp=0;continue}
  const dest=p.clone().add(new V(b.slot*17+9*Math.sin(t*2+b.slot),5+6*Math.sin(t),-38))
- b.position.add(dest.sub(b.position).clampLength(0,tune.drone.speed*dt));b.model.rotation.z=.45*Math.sin(4*t+b.slot)
+ b.position.add(dest.sub(b.position).clampLength(0,tune.drone.speed*dt*(b.pace||1)));b.model.rotation.z=.45*Math.sin(4*t+b.slot)
  if(b.cd<=0){shoot(b.position,false);b.cd=tune.drone.reload}
  }
  for(const a of yeti)if(a.index<18)animateYeti(a,p,air,dt,t,shoot,hit,grab)
@@ -256,5 +276,5 @@ export function mountains(root,sky,ships){
  }
  if(blizzard.visible)cloudPos.needsUpdate=true
  }
- return {setup,tick,draw,visibility,drones,yeti,gate}
+ return {setup,hidePreview:()=>{preview.visible=false;ships.city.visible=false},tick,draw,visibility,drones,yeti,gate}
 }

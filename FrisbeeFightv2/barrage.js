@@ -1,11 +1,15 @@
 import {Vector3 as V} from 'three'
 
-export function scatterIncoming(shots,p,flight){
+export function scatterIncoming(shots,p,flight,radius=90){
  let count=0
  for(const b of shots){
  if(!b.bad||!b.homing||b.ttl<=0)continue
  const away=b.m.position.clone().sub(p)
- if(away.length()>(flight?90:12))continue
+ const range=flight?radius:12,d=away.length()
+ if(d>=range)continue
+ const t=Math.max(0,(d/range-.22)/.78)
+ const strength=1-t*t*(3-2*t)
+ const heading=b.v.clone()
  const a=2.4*(count++)+Math.random()*.6
  if(!away.lengthSq())away.set(1,0,0)
  away.normalize()
@@ -14,8 +18,10 @@ export function scatterIncoming(shots,p,flight){
  tangent.applyAxisAngle(away,a)
  b.v.copy(away).addScaledVector(tangent,1.45).normalize()
  }else b.v.copy(away).applyAxisAngle(new V(0,0,1),Math.sin(a)*1.1)
- b.scatterTime=.5
- b.ttl=Math.max(b.ttl,b.life+.51)
+ b.v.lerpVectors(heading,b.v,strength).normalize()
+ b.scatterTime=.5*strength
+ b.disoriented=strength>.58
+ b.ttl=Math.max(b.ttl,b.life+b.scatterTime+.01)
  b.scatterSpeed=flight?Math.max(48,b.rate):12
  }
  return count
@@ -39,4 +45,11 @@ export function forkShell(b){
  b.split++;b.splitAt*=2
  b.m.scale.multiplyScalar(.79)
  return {...b,m:b.m.clone(),v:second,history:[]}
+}
+
+// A point-defense burst gets one attempt per inbound rocket. More time
+// in the open gives the battery a better firing solution.
+export function interception(range,lockRange,rate,baseRate,percent){
+ const exposure=Math.max(0,Math.min(1,(range-36)/Math.max(1,lockRange-36)))
+ return Math.min(.95,percent/100*exposure**1.18*baseRate/Math.max(1,rate))
 }

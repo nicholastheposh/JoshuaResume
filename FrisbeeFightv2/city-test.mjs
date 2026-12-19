@@ -15,6 +15,42 @@ try{
  let r=await route.fetch({headers:{accept:'application/javascript','sec-fetch-dest':'script'}})
  await route.fulfill({response:r,body:(await server.transformRequest("/game.js")).code.replace('renderer.setAnimationLoop(now=>','window.tick=(now=>')+`
 
+ window.regenerationCheck=()=>{
+ const check=(ok,why)=>{if(!ok)throw Error(why)}
+ const seed=routeSeed
+ restartLevel()
+ check(routeSeed!==seed,'reuse of canyon')
+ reset();gear[0]=1
+ for(let n=1;n<=3;n++){
+ levelSettings(start,n)
+ const labels=menu.innerText.toLowerCase()
+ for(const [i,title] of ['canyon width','mountain height','tower clusters'].entries())
+ check(labels.includes(title)===(n===i+1),'settings section '+n+' '+title)
+ }
+ menu.hidden=true
+ const benefits=perks(stats,()=>salvo++)
+ for(const [name,,apply] of benefits)if(['Extra rocket','Ramjet','Frost','Arc bolt','Gale'].includes(name))apply()
+ check(salvo===3&&shotSpeed('missile')>tune.missile.speed,'new perks')
+ p.set(center(300),bed(300)+65,-300)
+ const a=foes[0],b=foes[1];e=a;ambushMate=b
+ for(const [i,t] of [a,b].entries()){
+ t.position.copy(p);t.position.z-=11;t.position.x+=9*i;t.visible=true;t.hp=80
+ }
+ air.aim.set(0,0,-1);shoot(false,false,0,4)
+ for(let i=0;i<18;i++)combat(1/120,false)
+ magic.tick(.01,()=>{})
+ check(a.hp<80&&b.hp<80&&a.pace<1,'elemental strike '+[a.hp,b.hp,a.pace])
+ ascent()
+ const mountain=routeSeed
+ restartLevel()
+ check(stage===2&&mountain!==routeSeed&&salvo===7&&stats.arc,'mountain retry')
+ citySave={primary,level,xp,power,side,vert,kills,stats:{...stats},gear:[...gear]}
+ beginCity()
+ const skyline=city.seed
+ restartLevel()
+ check(city.seed!==skyline&&salvo===15&&stats.cold,'city retry')
+ start()
+ }
  window.raidCheck=()=>{
  if(!alpine){reset();menu.hidden=true}
  // Force the rare spawn on both maps so this test can exercise the pickup.
@@ -28,7 +64,7 @@ try{
  }
  p.copy(multi[0].position);dualTime=0
  powers.tick(p,air,0,activatePower);powers.tick(p,air,0,activatePower)
- if(dualTime!==15||multi[0].group.visible)throw Error('multi-gun pickup')
+ if(dualTime!==Math.round(15*multi[0].bonus)||multi[0].group.visible)throw Error('multi-gun pickup')
  primary=0;gear[0]=1;keys.trigger=true;combat(1/120,false);keys.trigger=false
  if(!shots.some(b=>b.type==='twin')||!shots.some(b=>b.type==='scatter'))throw Error('multi fire')
  clear();dualTime=note=0
@@ -124,7 +160,7 @@ try{
  start()
  }
  window.checkSkip=()=>{
- if(stage!==3||!gear.some(Boolean)||level!==7||salvo!==14)throw Error('skip')
+ if(stage!==3||!gear.some(Boolean)||level!==7||salvo!==14+stats.rack)throw Error('skip')
  start();menu.hidden=true;drill=drills[1];practice()
  drill='';p.z=e.position.z=-355;duelX=center(355);duelY=shelf(355)+65;inv=30;enemyFire=30
  for(let i=0;i<230;i++)update(1/120)
@@ -221,16 +257,16 @@ try{
  combat(1/120,false)
  check(shots.some(b=>b.bad&&b.homing),'return')
  clear();reset();gear[0]=1;menu.hidden=true
- earnXP(100);refit();tick(365)
- check(!offer&&run<1,'offer')
+ earnXP(135);refit();tick(730)
+ check(!offer&&run<2,'offer')
  for(let i=0;i<9;i++)killCredit()
  check(dualTime===30,'combo')
- boss.active=true;clearLevel();check(offer&&salvo===6,'boss reward')
- onkeydown({key:'2'});check(stage===2&&salvo===6&&reserve===3,'reward carry');render(.016);yield
+ boss.active=true;clearLevel();check(offer&&salvo===6+stats.rack,'boss reward')
+ onkeydown({key:'2'});check(stage===2&&salvo===6+stats.rack&&reserve===3,'reward carry');render(.016);yield
  clearLevel();menu.querySelector('button').click()
- check(stage===3&&salvo===14,'city')
+ check(stage===3&&salvo===14+stats.rack,'city')
  tick(120);render(.016)
- restartLevel();check(stage===3&&salvo===14,'restart')
+ restartLevel();check(stage===3&&salvo===14+stats.rack,'restart')
  p.set(51.45,50,-195);air.v.set(4,0,-34);tick(4)
  check(air.grip,'city grind')
  restartLevel()
@@ -271,6 +307,8 @@ try{
  }
  if(!city.vulnerable||p.z< -880)throw Error('no chase finish')
  for(const t of city.parts)city.damage(5000,t)
+ if(city.turretRound!==2||city.parts.length!==4)throw Error('reinforced parapets')
+ for(const t of city.parts)city.damage(5000,t)
  city.tick(p,zero,1/30,()=>{},()=>{})
  if(!city.exposed)throw Error('shield stuck')
  city.target.hp=1
@@ -301,6 +339,7 @@ try{
  render(0)`})
  })
  await page.goto(server.resolvedUrls.local[0])
+ await page.evaluate(()=>window.regenerationCheck())
  await page.evaluate(()=>window.raidCheck())
  await page.screenshot({path:'bomber-canyon.jpg'})
  await page.evaluate(()=>window.finishRaid())

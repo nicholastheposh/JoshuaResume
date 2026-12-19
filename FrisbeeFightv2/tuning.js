@@ -19,6 +19,9 @@ const hunter={
 }
 export const sheets={
  rewards:['Weapons','Reward amounts',{
+ jet:['Ramjet speed bonus',20,1,60,1,'%'],slug:['Overdrive speed bonus',18,1,50,1,'%'],heavy:['Heavy round damage',15,1,50,1,'%'],
+ frost:['Frost slow',36,1,85,1,'%'],thaw:['Frost duration',1.8,.2,5,.1,'s'],arc:['Arc damage',12,1,50,1],reach:['Arc range',58,10,100,1,'m'],chain:['Arc cooldown',.38,.1,2,.02,'s'],
+ gust:['Wind impulse',16,1,40,1,'m/s'],pulse:['Gale cooldown',2,.5,5,.1,'s'],radius:['Gale radius',42,10,85,1,'m'],
  rack:['Boss rack reload saving',20,0,70,1,'%'],damage:['Weapon damage',12.5,0,50,.5,'%'],armor:['Damage reduction',9,0,50,1,'%'],engine:['Boost saving',10,0,50,1,'%'],lift:['Lift saving',10,0,50,1,'%'],reload:['Missile reload saving',10,0,50,1,'%'],focus:['Lance charge bonus',12.5,0,50,.5,'%'],twin:['Twin interval saving',10,0,50,1,'%'],scatter:['Scatter interval saving',10,0,50,1,'%'],strike:['Strike bonus',12.5,0,50,.5,'%'],side:['Horizontal reach',.75,0,4,.05],vert:['Vertical reach',.75,0,4,.05]
  }],
  flight:['Flight','Player disc',{

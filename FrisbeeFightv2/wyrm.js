@@ -171,5 +171,5 @@ export function wyrm(root,height,solid){
  embers.end()
  }
  reset()
- return {reset,emerge,tick,wings,focus,get warning(){return marker.visible?'NAPALM':volley<.75?'FIREBALLS':''},get done(){return dead>1.75}}
+ return {gust:delta=>bones[0].add(delta),reset,emerge,tick,wings,focus,get warning(){return marker.visible?'NAPALM':volley<.75?'FIREBALLS':''},get done(){return dead>1.75}}
 }

@@ -314,7 +314,7 @@ export function fleet(root,skyScene){
  wrecks.reset()
  for(const r of raiders){
  r.shield.reset()
- r.altitude=r.bombTime=r.bombUntil=0;r.position.copy(r.origin);r.group.rotation.set(0,0,0)
+ r.gust=null;r.altitude=r.bombTime=r.bombUntil=0;r.position.copy(r.origin);r.group.rotation.set(0,0,0)
  r.group.visible=r.group.children[0].visible=true
  r.time=r.volley=0;r.hp=r.max=tune.pirate.hp;r.delay=.65;r.fall=0
  }
@@ -339,11 +339,12 @@ export function fleet(root,skyScene){
  h.y+=2*(Math.sin(driftTime*.4+i)-Math.sin(previous*.4+i))
  })
  for(const r of raiders)if(r.hp){
- r.time+=dt*(r.kit?.visible?tune.armored:tune.pirate).drift
+ r.time+=dt*(r.pace||1)*(r.kit?.visible?tune.armored:tune.pirate).drift
  const t=r.time,dir=r.origin.z%3?-1:1
  r.position.copy(r.origin)
  r.position.z+=dir*20*Math.sin(.21*t)
  r.position.x+=6*Math.sin(.34*t)
+ if(r.gust)r.position.add(r.gust.multiplyScalar(Math.exp(-dt*1.6)))
  r.position.y+=(r.altitude||0)+2.6*Math.sin(.53*t)
  r.group.rotation.z=.035*Math.sin(.58*t)
  }

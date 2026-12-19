@@ -1,12 +1,30 @@
+import {levelRules} from './level-settings.js'
 import {tune} from './tuning.js'
 import {elevation,grade,pathX} from './range.js'
 import * as T from 'three'
-import {routeSeed,alpine,lakes,lakeLength,center,shelf,width,ventCenter,vent,bed} from './canyon.js'
+import {routeSeed,alpine,lakes,lakeLength,center,shelf,width,bed} from './canyon.js'
 const {smoothstep}=T.MathUtils
 
-export function snowfall(y,d,t,storm=0){
+// Both the rendered ice clouds and the lift penalty sample these centers.
+export function snowBanks(t,visit){
+ const cfg=levelRules[2],count=cfg.drifts
+ for(let i=0;i<count;i++){
+  const seed=(routeSeed%177+i*31)*.342
+  const a=t*cfg.motion*(.16+.035*(i%4))+seed
+  const d=2530+(i+.5)*3840/count+Math.cos(a*.72)*83
+  const x=pathX(d)+116*Math.sin(a)
+  const y=grade(d)+97+38*Math.sin(a*1.4)
+  visit(x,y,d,i)
+ }
+}
+export function snowfall(y,d,t,storm=0,x=pathX(d)){
+ let density=0
+ snowBanks(t,(cx,cy,cd)=>{
+  const r=Math.hypot((d-cd)/123,(x-cx)/149,(y-cy)/94)
+  density=Math.max(density,1-smoothstep(r,.29,1))
+ })
  const high=smoothstep(y,570,1190)
- return high*Math.max(storm*.75,smoothstep(Math.sin(d*.018+Math.sin(t*.45)*.4),.29,.9))
+ return Math.min(1,high*storm*.22+density*levelRules[2].whiteout*smoothstep(y,415,660))
 }
 
 // Weather is seeded at run start. Re-entering a lake keeps the same prevailing wind.
@@ -17,14 +35,19 @@ export class Weather{
  this.t=0
  this.flow=new T.Vector3()
  }
+ center(d){
+ const step=levelRules[alpine?2:1].spacing
+ return 100+step*Math.round((d-100)/step)
+ }
+ available(d){return !this.used.has(d)&&d<=7000&&(alpine?d>=100:d>135&&!lakes.some(l=>d>=l&&d<=l+lakeLength))}
  power(d){
- if(alpine)return tune.terrain.mountain/100
- const index=Math.round((d-100)/172)
- return tune.terrain[['low','mid','high'][((routeSeed||0)+index*2)%3]]/100
+ if(alpine)return levelRules[2].draft*tune.terrain.mountain/100
+ const index=Math.round((d-100)/levelRules[1].spacing)
+ return levelRules[1].draft*tune.terrain[['low','mid','high'][((routeSeed||0)+index*2)%3]]/100
  }
  consume(p){
- const d=ventCenter(-p.z)
- if(this.used.has(d)||d<0||d>7000||(!alpine&&!vent(d)))return false
+ const d=this.center(-p.z)
+ if(!this.available(d))return false
  const x=alpine?pathX(d):center(d)
  const y=alpine?elevation(x,d):bed(d)
  if(Math.abs(p.z+d)>17||Math.abs(x-p.x)>16||p.y-y>38||p.y-y<-.5)return false
@@ -74,10 +97,6 @@ export class Weather{
 }
 
 export function windLines(scene,root){
- // Rising chevrons mark the lift corridor, including above the waterfall lips.
- const markers=new T.InstancedMesh(new T.BoxGeometry(2.4,.15,.15),new T.MeshBasicMaterial({color:0x8bffef,transparent:true,opacity:.69,depthWrite:false}),96)
- markers.frustumCulled=false;root.add(markers)
- const piece=new T.Object3D()
  const n=100
  const canvas=document.createElement('canvas');canvas.width=128;canvas.height=32
  const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(128,32)
@@ -94,24 +113,8 @@ export function windLines(scene,root){
  const offset=new T.Vector3()
  const wrap=(x,k)=>x-k*Math.floor(x/k+.5)
  return (p,weather,enabled,dt)=>{
- markers.visible=root.visible;for(const m of wisps)m.visible=root.visible&&enabled
+ for(const m of wisps)m.visible=root.visible&&enabled
  if(!root.visible)return
- let count=0
- for(let j=-1;j<=2;j++){
- const d=ventCenter(-p.z)+j*172
- if(weather.used.has(d)||d<0||d>7000||!alpine&&!vent(d))continue
- const floor=(alpine?elevation(pathX(d),d):bed(d))+1,height=37
- const strength=weather.power(d),rows=alpine?6:Math.min(6,Math.max(2,Math.round(strength*20)-1))
- for(let i=0;i<rows;i++){
- const u=(i/rows+weather.t*(5+strength*6)/height)%1
- for(const side of [-1,1])for(const wing of [-1,1]){
- piece.position.set((alpine?pathX(d):center(d))+side*14+wing,floor+u*height,-d)
- piece.rotation.z=-wing*.5;piece.updateMatrix()
- markers.setMatrixAt(count++,piece.matrix)
- }
- }
- }
- markers.count=count;markers.instanceMatrix.needsUpdate=true
  if(!enabled)return
  const flow=weather.flow,speed=flow.length()
  offset.addScaledVector(flow,dt)

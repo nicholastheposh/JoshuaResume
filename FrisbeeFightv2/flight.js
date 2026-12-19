@@ -155,7 +155,7 @@ export class Flight{
  const lip=wall(d,rim(d,side)-bed(d),side)
  if((p.x-lip)*side>0){
  const surface=plateau(p.x,d,side)+.8
- if(p.y<surface){p.y=surface;v.y=Math.max(3,v.y)}
+ if(p.y<surface){p.y=surface;v.y=Math.max(3,v.y);this.plateauImpact=true}
  }
  }
  d=-p.z;h=p.y-bed(d)
@@ -174,7 +174,8 @@ export class Flight{
  this.bank=damp(this.bank,this.grip?this.grip*1.12:clamp(-v.dot(right)*.028-strafe*.24,-.78,.78),6,dt)
  return {...contact,sink:false,stall,wind,turbo,rise,rates,bottom:p.y<ground+.6,water:p.y<ground+22&&this.recovery<=0&&!this.rescue}
  }
- let water=h<=1.8&&this.recovery<=0&&!this.rescue,bottom=h<=.62
+ let water=h<=1.8&&this.recovery<=0&&!this.rescue,bottom=h<=.62||!!this.plateauImpact
+ this.plateauImpact=false
  if(h<.62){p.y=bed(d)+.62;v.y=Math.max(4,-v.y*.45)}
  let s=Math.sign(p.x-center(d))||1
  // The two broadside rails use the same contact solver as the cliffs.

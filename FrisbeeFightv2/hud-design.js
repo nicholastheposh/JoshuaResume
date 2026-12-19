@@ -167,7 +167,7 @@ export function upgradeHUD(g,W,H,style,choices,time,clock,reveal=null,selection=
  const value=line.replace(/<[^>]*>/g,'').replace(/WEAPON DAMAGE/i,'DAMAGE').replace(/HORIZONTAL REACH/i,'H REACH').replace(/VERTICAL REACH/i,'V REACH').replace(/STRIKE DAMAGE/i,'STRIKE').toUpperCase()
  text(g,value,x+w/2-4,top+76+j*21,Math.min(14,(w-18)/Math.max(1,value.length)*1.55),j?t.gold:t.accent,'center',t.font)
  })
- if(!reveal)meter(g,x+10,top+h-12,w-28,6,time/3,t.gold)
+ if(!reveal)meter(g,x+10,top+h-12,w-28,6,time/6,t.gold)
  g.restore()
  }
  g.restore()
@@ -185,9 +185,13 @@ export function hudPreview(canvas,style){
 // Read the effective run bonuses so the list also reflects restarts and stacking.
 export function skillHUD(g,W,H,{gear,stats,power,side,vert,dualTime,wings,reward}){
  const items=[]
- const pct=(name,v)=>{if(Math.abs(v)>.0001)items.push(name+' +'+Math.round(v*1000)/10+'%')}
+ const pct=(name,v)=>{if(Math.abs(v)>.0001)items.push(name+(v>0?' +':' ')+Math.round(v*1000)/10+'%')}
  if(gear.filter(Boolean).length>1)items.push(['TWIN','SCATTER','LANCE'].filter((_,i)=>gear[i]).join(' / '))
  if(reward)items.push(reward==='recovery'?'+1 SAVIOUR':'+1 MISSILE')
+ if(stats.rack)items.push('+'+stats.rack+' ROCKETS')
+ for(const [key,name] of [['cold','FROST'],['wind','GALE'],['arc','ARC BOLT']])if(stats[key])items.push(name)
+ pct('MISSILE SPEED',stats.jet-1);pct('SHOT SPEED',stats.slug-1)
+ pct('GUN DAMAGE',stats.heavy-1)
  pct('DAMAGE',power-1);pct('ARMOR',1-stats.armor);pct('BOOST SAVED',1-stats.engine)
  pct('LIFT SAVED',1-stats.lift);pct('RELOAD CUT',1-stats.reload)
  pct('TWIN RATE',1/stats.rate-1);pct('SCATTER RATE',1/stats.scatter-1)

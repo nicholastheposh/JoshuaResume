@@ -1,3 +1,6 @@
+import {interception} from './barrage.js'
+import './pvp/client.js'
+import {capacity,perks,elements,isBoss} from './elements.js'
 import {scatterIncoming,catchesRocket,forkShell} from './barrage.js'
 import {covered,fitPlates,hullContact} from './plating.js'
 import {tune,species,variantName,skillAt} from './tuning.js'
@@ -5,7 +8,7 @@ import {spinDrive} from './spin.js'
 import {Rack,interceptShots,scatterDamage,rails} from './arsenal.js'
 import {crashes} from './crash.js'
 import {yetiRagdolls} from './yeti-ragdolls.js'
-import {levelRules,levelRows,saveLevelRules,resetLevelRules} from './level-settings.js'
+import {retryHistory,levelRules,levelRows,saveLevelRules,resetLevelRules} from './level-settings.js'
 import {frigateTriggers} from './frigate-triggers.js'
 import {terrainHit,separate} from './contact.js'
 import {elevation,grade,pathX,slope} from './range.js'
@@ -95,7 +98,9 @@ const drawShots=shotRenderer(scene),view=new T.Frustum(),projection=new T.Matrix
 const contrails=exhaust(scene),followSalvo=missileCamera()
 let missileIndex=0
 const mediumCity=()=>stage===3&&preferences.difficulty==='Medium'
-const hazards=columns(valley),city=citadel(scene)
+const magic=elements(scene),hazards=columns(valley),actors=new T.Group()
+let city=citadel(scene)
+city.root.add(actors)
 const rail=express(train,scene)
 const boss=dreadnought(valley)
 let canyonReward='',rewardStage=2
@@ -180,7 +185,7 @@ function surge(){
 }
 let rescueFlash=0
 function saveLift(draft){
- if(draft)restoreLift(.18)
+ if(draft)restoreLift(.14+Math.min(.16,draft*.12))
  if(!draft&&!reserve)return
  if(!draft){reserve--;rescueFlash=.65}
  if(mode!=='flight')pilot.impulse(0,6)
@@ -191,9 +196,14 @@ function saveLift(draft){
 }
 const spin=spinDrive(scene)
 const drawEffects=effects(valley,scene,skyScene)
-const player=disk(),foes=Array.from({length:9},(_,i)=>{
+const player=disk(),foes=Array.from({length:10},(_,i)=>{
  const m=disk(true)
- m.rammer=i>=7
+ m.rammer=i===7||i===8
+ m.aggressive=i===9
+ if(m.aggressive){
+  const trim=new T.MeshBasicMaterial({color:0xffa43a,toneMapped:false})
+  m.add(new T.Mesh(new T.TorusGeometry(.62,.09,6,28).rotateX(Math.PI/2),trim))
+ }
  if(m.rammer){
  const steel=new T.MeshStandardMaterial({color:0x394557,metalness:.72,roughness:.32})
  const edge=new T.MeshBasicMaterial({color:0xff3151,toneMapped:false})
@@ -211,8 +221,8 @@ const player=disk(),foes=Array.from({length:9},(_,i)=>{
 }),keys=new Proxy({},{
  get(target,key){return target[key]||padHeld[key]||false}
 }),tap={}
-const cityGuard=cityDefense(city.root,city),powers=powerDrafts(scene)
-const cityRaid=cityBombers(city.root,city,raid.target.model),pips=motionPips()
+const cityGuard=cityDefense(actors,city),powers=powerDrafts(scene)
+const cityRaid=cityBombers(actors,city,raid.target.model),pips=motionPips()
  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 import {audioStudio} from './sound-studio.js'
 let audio
@@ -239,7 +249,7 @@ let lastHazard='',hazardChime=-Infinity
 function makeOffer(choices){
  const selected=Math.floor(choices.length/2),card=upgradeLayout(W,H,choices.length)[selected]
  mouseX=mouseY=0
- return {choices,time:3,selected,cursor:{x:card.x+card.w/2,y:card.y+card.h/2}}
+ return {choices,time:6,selected,cursor:{x:card.x+card.w/2,y:card.y+card.h/2}}
 }
 function pick(i,automatic=false){
  if(!offer||!offer.choices[i])return
@@ -275,6 +285,7 @@ function front(t){
  return best
 }
 function reset(){
+ paidKills.clear();magic.reset()
  stormQueue=[];stormDelay=stormArmed=0;powers.clear();cityGuard.reset();cityRaid.reset();hazards.clear();city.root.visible=false;ships.city.visible=true;city.target.hp=0
 
  reveal=offer=magnet=decision=null;dualTime=streak=bump=advantage=score=0
@@ -287,7 +298,7 @@ function reset(){
  ragdolls.reset();frigatePads.reset();debris.reset();raid.reset();bikes.forEach(b=>b.reset());boss.reset();boss.ship.visible=!alpine
  exchange.reset()
  level=1;pending=charge=lanceCool=0;choiceAt=Infinity;rail.travel(-1)
- stats={engine:1,lift:1,armor:1,rate:1,scatter:1,reload:1,focus:1,strike:1}
+ stats={rack:0,jet:1,slug:1,heavy:1,engine:1,lift:1,armor:1,rate:1,scatter:1,reload:1,focus:1,strike:1}
 
  chase=new Pursuit();rack.reset();laser.reset();primary=0;locked=false;freeze=shake=0;pilot=new Body();rival=new Body();transition=leaving=0
 
@@ -298,7 +309,7 @@ function reset(){
  player.rotation.set(0,0,0);valley.visible=true;train.visible=false
  rescueFlash=0;mode='flight';time=run=kills=edge=roll=combo=fire=rocket=flash=note=inv=serial=scatterCool=0
  speed=26;boost=tank;lift=liftCapacity;energy=100;reserve=recoveryCapacity();grounded=stall=false;enemyFire=2
- pulses=[];salvo=alpine?6+Number(canyonReward==='missile'):2;gear=[0,0,0];power=1;side=vert=0;e=null;p.wind=null;clear();sparks=[]
+ pulses=[];salvo=capacity(stage,stats,canyonReward==='missile'&&stage===rewardStage);gear=[0,0,0];power=1;side=vert=0;e=null;p.wind=null;clear();sparks=[]
 }
 function change(m){
  charge=0
@@ -430,16 +441,20 @@ function roundResult(won){
  if(won)wins++;else losses++
  roundWait=1.15
 }
+const retries=retryHistory()
+const assist=()=>drill?0:retries.benefit(stage,p.z)
+function rebuildCanyon(){
+ generateRoute();placePlatforms();ships.place()
+ for(const item of valley.children)if(item.userData.anchor)item.position.copy(item.userData.anchor)
+ landscape(valley);bake(valley)
+}
 function start(){
+ retries.clear()
  drill='';roundWait=0;verdict=null
  raid.setPracticeVariant(null)
  canyonReward=''
  stage=1;setAlpine(false);mountainside.setup(false)
- if(canyon){
- generateRoute();placePlatforms();ships.place()
- for(const item of valley.children)if(item.userData.anchor)item.position.copy(item.userData.anchor)
- landscape(valley);bake(valley)
- }
+ if(canyon)rebuildCanyon()
  boardTrain()
  panel('PROLOGUE &nbsp; / &nbsp; BRASS EXPRESS','DISC<br><em>RAIDER</em>','Mouse to aim · W / S fly · A / D strafe · Space / C rise and dive.<br>Xbox controller · Left stick fly · Right stick aim · A lift · RT fire · LT missiles.<br>Fly through the first doorway to choose a weapon.<br>Hold RMB or LT to lock. '+(preferences.hints?'Release to fire missiles.':'')+'',[['Board train','Launch run'],['Settings','Level select & controls'],['Practice','Test range'],['Sound studio','Audio']],i=>{
  if(i===1)return settings(start)
@@ -463,7 +478,7 @@ function levelSelect(back){
  const equip=weapon=>{
  primary=weapon;gear[weapon]=1
  const next=()=>pending?refit(next,automatic):chooseReward('LEVEL '+destination+' / LOADOUT',destination)
- earnXP(Number(count.value)*100)
+ earnXP(Number(count.value)*135)
  next()
  }
  if(automatic)equip(Math.floor(Math.random()*guns.length))
@@ -477,7 +492,7 @@ function levelSelect(back){
  count.onchange=()=>{if(previous!==count.value){history.push(previous);previous=count.value;undo.disabled=false}}
  undo.onclick=()=>{if(history.length){previous=count.value=history.pop();count.oninput();undo.disabled=!history.length}}
  count.onkeydown=e=>{if(e.ctrlKey&&e.key==='z'){e.preventDefault();undo.click()}}
- count.oninput=()=>menu.querySelector('output').textContent=count.value+' REFITS   /   '+count.value*100+' XP'
+ count.oninput=()=>menu.querySelector('output').textContent=count.value+' REFITS   /   '+count.value*135+' XP'
  count.oninput()
  })
 }
@@ -490,10 +505,16 @@ function earnXP(amount,kill=amount===enemyXP){
   if(killChain.clock-previous>.09)sound(540+killChain.multiplier*80,.14,1060)
  }
  xp+=amount
- while(xp>=(level+pending)*100)pending++
- if(pending)choiceAt=Math.min(choiceAt,run+1.7)
+ while(xp>=(level+pending)*135)pending++
+ if(pending)choiceAt=Math.min(choiceAt,run+2.4)
 }
-const enemyXP=50
+const paidKills=new Set()
+function earnDefeat(target,amount=enemyXP){
+ if(!target||paidKills.has(target))return
+ paidKills.add(target)
+ earnXP(amount,true)
+}
+const enemyXP=34
 function restoreLift(fraction=1){
  lift=Math.max(lift,Math.min(liftCapacity,lift+liftCapacity*fraction))
  air.down=false
@@ -514,11 +535,11 @@ function frigateImpact(t,direction,origin){
  t.model.visible=false
  }
  if(balloon===t)balloon=null
- killLift(.4);earnXP(enemyXP);say('FRIGATE HIT / ENEMY DOWN')
+ killLift(.4);earnDefeat(t);say('FRIGATE HIT / ENEMY DOWN')
 }
 function reward(direction=e.position.clone().sub(p)){
  if(drill)return roundResult(true)
- earnXP(enemyXP)
+ earnDefeat(e)
  killLift(.5+.1*Math.max(1,index));energy+=(100-energy)*.5
  boost=Math.min(tank,boost+20);speed=Math.max(speed,19)
  if(grounded){reserve=Math.min(recoveryCapacity(),reserve+1);grounded=false}
@@ -562,6 +583,7 @@ function refit(after,automatic=false){
  level++;pending--;choiceAt=pending?run+.3:Infinity
  const pool=[
  
+ ...perks(stats,()=>salvo++),
  ['Hot loads','+'+tune.rewards.damage+'% weapon damage',()=>power+=tune.rewards.damage/100],
  ['Ceramic rim','Take '+tune.rewards.armor+'% less damage',()=>stats.armor*=1-tune.rewards.armor/100],
  ['Slipstream','Boost costs '+tune.rewards.engine+'% less',()=>stats.engine*=1-tune.rewards.engine/100],
@@ -582,6 +604,9 @@ function refit(after,automatic=false){
 }
 function ascent(){
  checkpoint={speed:boss.active?57:35,primary,gear:[...gear],level,xp,stats:{...stats},power,side,vert,kills}
+ rebuildPass()
+}
+function rebuildPass(){
  stage=2;setAlpine(true);generateRoute();placePlatforms();ships.place()
  landscape(valley)
  // Alternate high and low lines on both flanks, keeping hulls clear of ridges.
@@ -604,6 +629,7 @@ function beginPass(){
  reset();mountainside.setup(true);powers.reset(stage,city)
  primary=checkpoint.primary;gear=[...checkpoint.gear];stats={...checkpoint.stats}
  ;({level,xp,power,side,vert,kills}=checkpoint)
+ salvo=capacity(2,stats,canyonReward==='missile')
  p.set(0,105,0);air.v.set(0,0,-checkpoint.speed);air.limit=Math.max(air.limit,checkpoint.speed)
  menu.hidden=true;say('II    /    FROSTFANG PASS')
 }
@@ -612,22 +638,29 @@ function restartLevel(){
  for(const k in tap)delete tap[k]
  menu.hidden=true
  if(stage===3)beginCity()
- else if(alpine)beginPass()
- else boardTrain()
+ else if(alpine)rebuildPass()
+ else {rebuildCanyon();boardTrain()}
 }
 let gameOver=false
 function showGameOver(){
  if(gameOver)return
  gameOver=true
+ if(!drill)retries.record(stage,p.z)
  burst(p,52)
- panel('FLIGHT ENDED','GAME<br><em>OVER</em>','You hit the ground. Press any key or click to restart this level.',[['Restart level','Fly again']],()=>{
+ const help=assist()>0?'<br>Retry assist in this section · '+Math.round(assist()*100)+'% less damage and lift cost.':''
+ panel('FLIGHT ENDED','GAME<br><em>OVER</em>','You hit the ground. Press any key or click to restart this level.'+help,[['Restart level','Fly again']],()=>{
  gameOver=false;restartLevel()
  })
 }
 function beginCity(){
- stage=3;setAlpine(false);mountainside.setup(false);reset()
+ actors.removeFromParent()
+ city.dispose()
+ city=citadel(scene)
+ city.root.add(actors)
+ cityGuard.setCity(city);cityRaid.setCity(city)
+ stage=3;setAlpine(false);mountainside.setup(false);reset();mountainside.hidePreview()
  ;({primary,level,xp,power,side,vert,kills}=citySave)
- stats={...citySave.stats};gear=[...citySave.gear];salvo=14+Number(rewardStage===3&&canyonReward==='missile')
+ stats={...citySave.stats};gear=[...citySave.gear];salvo=capacity(3,stats,rewardStage===3&&canyonReward==='missile')
  city.reset();cityGuard.reset();cityRaid.reset();powers.reset(3,city);ships.city.visible=false;valley.visible=false;air.city=city;air.above=true
  for(const t of [...targets,...ships.raiders,...mountainside.drones])t.hp=0
  air.hulls=[];p.set(0,50,0);air.v.set(0,0,-36);air.limit=36;scene.fog.density=.0013
@@ -636,7 +669,7 @@ function beginCity(){
 function clearLevel(){
  if(alpine){
  citySave={primary,level,xp,power,side,vert,kills,stats:{...stats},gear:[...gear]}
- panel('III / THE FLOATING CITY','PASS<br><em>CLEAR</em>','14 MISSILES UNLOCKED / Silence the four arrow towers and chase the citadel.',[['Enter city','Launch']],beginCity)
+ panel('III / THE FLOATING CITY','PASS<br><em>CLEAR</em>',capacity(3,citySave.stats)+' MISSILES UNLOCKED / Silence the four arrow towers and chase the citadel.',[['Enter city','Launch']],beginCity)
  return
  }
  chooseReward('GILDED CANYON &nbsp; / &nbsp; '+kills+' KILLS')
@@ -654,10 +687,10 @@ function chooseReward(tag,destination=2){
  ])
  if(boss.active&&menu.hidden){
  if(offer)pick(Math.floor(Math.random()*offer.choices.length),true)
- salvo=6;offer=makeOffer(spoils.map(([name,detail,apply])=>[name,detail,()=>{apply();ascent()}]))
+ salvo=capacity(2,stats);offer=makeOffer(spoils.map(([name,detail,apply])=>[name,detail,()=>{apply();ascent()}]))
  return
  }
- panel(tag,'BOSS<br><em>REWARD</em>',(destination===2?'6':'14')+' missiles unlocked. Choose your bonus.',spoils,i=>{
+ panel(tag,'BOSS<br><em>REWARD</em>',capacity(destination,stats)+' missiles unlocked. Choose your bonus.',spoils,i=>{
  spoils[i][2]()
  launch()
  })
@@ -719,8 +752,9 @@ function levelSettings(back,n=stage){
  if(i===3){resetLevelRules(n);return levelSettings(back,n)}
  settings(back)
  })
- const list=menu.querySelector('p');list.className='flight-options'
- for(const [key,[name,base,min,max,step,help]] of Object.entries(levelRows)){
+ const list=menu.querySelector('p');list.className='flight-options';list.textContent='Layout changes apply on restart.'
+ for(const [key,[name,base,min,max,step,help,only]] of Object.entries(levelRows)){
+ if(only&&![].concat(only).includes(n))continue
  const row=document.createElement('label');row.title=help
  const caption=document.createElement('strong');caption.textContent=name
  const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.step=step;input.value=levelRules[n][key];input.title=help
@@ -993,11 +1027,23 @@ function clear(){contrails.clear();missileIndex=0;for(let b of shots)scene.remov
 const pirateStats=()=>alpine?tune.armored:tune.pirate
 function shotSpeed(type){
  if(type==='hostile')return tune.fighter.missile*levelRules[stage].rockets
- if(type==='rail')return tune.lance.speed
+ if(type==='missile')return tune.missile.speed*stats.jet
+ if(type==='rail')return tune.lance.speed*stats.slug
  const base=tune[type]?.speed??tune.twin.speed
- return base*(type==='twin'||type==='scatter'?1+(stage-1)*levelRules[stage].bullets/100:1)
+ return base*(type==='twin'||type==='scatter'?stats.slug*(1+(stage-1)*levelRules[stage].bullets/100):1)
+}
+function livingTargets(){
+ const pool=stage===3?[...city.parts,...cityGuard.units,...cityRaid.units]:boss.active?boss.guns:[e,ambushMate,...ships.raiders,...targets,...mountainside.drones]
+ return pool.filter(t=>t?.hp>0&&t.visible!==false&&t.model?.visible!==false&&(!t.gun||boss.visible(t,p)))
+}
+const clearArc=(a,b)=>stage===3?cityGuard.clearPath(a,b):!terrainHit(a,b)
+function bolt(target,damage,origin){
+ // Short, instantaneous discharge. Resolve with the normal shield, kill and XP path.
+ const m=projectile('orb',target.position);scene.add(m);m.userData.launch=origin.clone()
+ shots.push({arcHit:target,m,bad:false,damage,life:0,ttl:.2,rate:0,v:target.position.clone().sub(origin).normalize(),tint:'#97ecff'})
 }
 function shoot(bad,homing,angle=0,damage=10,fan=0,railPower=0,elevation=0,mark=balloon){
+ if(!bad&&stats.wind&&mode==='flight')magic.fire(p,livingTargets,clearArc)
  let from=bad?e.position:p
  const guided=bad||homing&&(mode!=='flight'||locked)
  const target=!bad&&homing&&mode==='flight'&&mark?.hp>0&&mark!==e?mark:null
@@ -1037,12 +1083,16 @@ function shoot(bad,homing,angle=0,damage=10,fan=0,railPower=0,elevation=0,mark=b
  if(mode==='flight')v.y+=Math.abs(fan)*.21
  v.normalize()
  }
- const tint=bad?'#ff552d':homing?'#60f6ff':damage===38?'#df99ff':damage===6?'#ffc356':'#6effed'
+ const tint=!bad&&stats.cold?'#96dcff':bad?'#ff552d':homing?'#60f6ff':damage===38?'#df99ff':damage===6?'#ffc356':'#6effed'
  pulses.push({v:m.position.clone().addScaledVector(v,.47),born:run,tint,duration:.09,size:homing?14:damage===38?22:8})
  shots.push({type,duelOwned:mode==='range'||mode==='close',bad,bullet,homing,fan,tint,railPower,balloon:target,guided:guided||!!target||homing&&!!e&&mark===e,m,v,rate:mode==='flight'?shotSpeed(type):type==='rail'?72:bad?4:14,damage,life:0,ttl:bad&&homing?1.65:homing?7.6:4})
  if(bad&&homing&&mode==='flight')shots.at(-1).rate=shotSpeed('hostile')
  if(!bad&&homing&&mode==='flight'){
  const i=missileIndex++
+ if(isBoss(mark)){
+ const range=from.distanceTo(mark.position)
+ shots.at(-1).defense={range,trigger:Math.min(200,range*(.26+.35*Math.random()))}
+ }
  Object.assign(shots.at(-1),{mark,path:i%3,phase:i*2.4,previous:to.clone(),estimate:new T.Vector3()})
  m.scale.setScalar(1.45)
  }
@@ -1051,7 +1101,7 @@ function shoot(bad,homing,angle=0,damage=10,fan=0,railPower=0,elevation=0,mark=b
 function hurt(amount){
  if(inv>0)return
  if(boss.active)boss.breach=3.6
- amount*=stats.armor*tune.flight.damage*difficulty().damage
+ amount*=(1-assist())*stats.armor*tune.flight.damage*difficulty().damage
  if(!amount)return
  if(mode!=='flight'){score-=Math.min(amount,lift);decision={life:1.7}}
  if(amount>liftCapacity*.22)advantage=0
@@ -1087,7 +1137,7 @@ function crashFrigate(){
 }
 function siege(dt){
  if(!boss.active){
- boss.active=true;balloon=null;locked=false;clear()
+ boss.active=true;leaving=0;rack.reset();rocket=0;balloon=null;locked=false;clear()
  if(e){e.visible=false;e=null}
  say('THE CROWN   /   BREAK THE BROADSIDE')
  }
@@ -1097,7 +1147,7 @@ function siege(dt){
  if(Math.random()<.12)burst(m.position,3,false)
  if(m.position.y<bed(-m.position.z)){debris.blast(m.position,75,true);valley.remove(m);fallingFrigate=null}
  }
- boss.tick(p,air,dt,run,broadside)
+ boss.tick(p,air,dt*Math.min(...boss.guns.map(g=>g.pace||1)),run,broadside)
  separate(p,air.v,ships)
  const altitude=p.y-bed(-p.z)
  if(!boss.breach){
@@ -1138,24 +1188,24 @@ function cityFire(unit){
  shots.push({cityRound:true,bad:true,bike:unit.bike,escort:unit.kind==='escort',enemyGun:unit.kind==='fighter',bullet:true,m,v,rate,life:0,ttl:3,tint:'#ffad50'})
  sound(420,.1,95,origin)
  }
- function activatePower(kind){
+ function activatePower(kind,bonus=1){
  if(kind==='multi'){
- dualTime+=15;streak=0
- say('MULTI-GUN  /  HOLD LMB  /  +15 S');sound(420,.36,1350)
+ const seconds=Math.round(15*bonus);dualTime+=seconds;streak=0
+ say('MULTI-GUN  /  HOLD LMB  /  +'+seconds+' S');sound(420,.36,1350)
  return
  }
  if(kind==='wings'){
- air.wings=6;air.down=false;restoreLift(.24);say('ANGEL WINGS  /  FREE FLIGHT');sound(720,.5,1500)
+ air.wings=6*bonus;air.down=false;restoreLift(.24);say('ANGEL WINGS  /  FREE FLIGHT');sound(720,.5,1500)
  }else{
- const enemies=(stage===3?[...city.parts,...cityGuard.units]:[e,ambushMate,...targets,...ships.raiders,...mountainside.drones,...(boss.active?boss.guns:[])]).filter(t=>t?.hp>0&&t.visible!==false&&t.model?.visible!==false&&t.position.distanceTo(p)<=tune.missile.range)
- if(!enemies.length){if(!stormArmed){say('MISSILE STORM  /  READY');stormArmed=6}return}
+ const enemies=livingTargets().filter(t=>t.position.distanceTo(p)<=tune.missile.range)
+ if(!enemies.length){if(!stormArmed){stormBonus=bonus;say('MISSILE STORM  /  READY');stormArmed=6}return}
  enemies.sort((a,b)=>a.position.distanceToSquared(p)-b.position.distanceToSquared(p))
- // Thirty-two rockets for each enemy in range. Launch in small waves.
- for(const target of enemies)for(let i=0;i<32;i++)stormQueue.push({target,fan:2*i/31-1})
- say('MISSILE STORM  /  '+(enemies.length*32)+' ROCKETS');sound(240,.5,1200)
+ const count=Math.round(32*bonus)
+ for(const target of enemies)for(let i=0;i<count;i++)stormQueue.push({target,fan:2*i/(count-1)-1})
+ say('MISSILE STORM  /  '+(enemies.length*count)+' ROCKETS');sound(240,.5,1200)
  }
  }
- let stormQueue=[],stormDelay=0,stormArmed=0
+ let stormQueue=[],stormBonus=1,stormDelay=0,stormArmed=0
  function bikeFire(origin){
  const rate=tune.bike.bullet
  const v=intercept(origin,p,air.v,rate,aimSkill()*.8).direction
@@ -1253,7 +1303,7 @@ function combat(dt,armed=true){
  b.v.addScaledVector(away,-dt*24).normalize()
  }
 
- enemyFire-=dt;fire-=dt;rocket-=dt;scatterCool-=dt
+ enemyFire-=dt*(1-assist());fire-=dt;rocket-=dt;scatterCool-=dt
  if(e&&!e.rammer&&armed&&enemyFire<=0){
  enemyFire=tune.fighter.reload*(mode==='range'?1.25/1.65:1)
  enemyVolley()
@@ -1283,13 +1333,13 @@ function combat(dt,armed=true){
  sound(112,.28,26);shake=Math.max(shake,.055)
  const last=Math.max(0,Math.floor(tune.scatter.count)-1)
  for(let i=0;i<=last;i++){
- const a=i*2.39996+serial*.31,r=tune.scatter.spread*Math.sqrt(i/(last||1))
+ const a=i*2.39996+serial*.31,r=tune.scatter.spread*Math.pow(i/(last||1),.9)
  shoot(false,false,mode==='flight'?r*Math.cos(a):(i/(last||1)-.5)*3.6*tune.scatter.spread,6,0,0,mode==='flight'?r*Math.sin(a):0)
  }
  }
 
  }
- if(stormArmed>0){stormArmed=Math.max(0,stormArmed-dt);if(stormArmed>0&&Math.floor(stormArmed*4)!==Math.floor((stormArmed+dt)*4)){const remaining=stormArmed;activatePower('salvo');stormArmed=stormQueue.length?0:remaining}}
+ if(stormArmed>0){stormArmed=Math.max(0,stormArmed-dt);if(stormArmed>0&&Math.floor(stormArmed*4)!==Math.floor((stormArmed+dt)*4)){const remaining=stormArmed;activatePower('salvo',stormBonus);stormArmed=stormQueue.length?0:remaining}}
  if(stormQueue.length){
  stormDelay-=dt
  if(stormDelay<=0){
@@ -1314,6 +1364,7 @@ function combat(dt,armed=true){
  const v=b.m.position,to=b.bad?p:b.balloon?b.balloon.position:e?.position
  const before=v.clone()
  b.life+=dt
+ if(b.arcHit&&!b.arcHit.hp)b.ttl=0
  if(b.ttl===0){scene.remove(b.m);shots.splice(shots.indexOf(b),1);continue}
  if(b.frigate){
  const t=b.frigateTarget
@@ -1332,6 +1383,29 @@ function combat(dt,armed=true){
  }
  contrails.add(before,v);trace(b,dt);continue
  }
+ if(!b.bad&&b.defense&&b.mark?.hp>0&&v.distanceTo(b.mark.position)<=b.defense.trigger){
+ // A rocket already inside the hit volume has passed the battery.
+ const chance=v.distanceTo(b.mark.position)<(b.mark.radius||12)?0:interception(b.defense.range,tune.missile.range,b.rate,tune.missile.speed,levelRules[stage].defense)
+ b.defense=null
+ if(chance>0&&clearArc(v,b.mark.position)){
+ const stopped=Math.random()<chance
+ const end=stopped?v:v.clone().addScaledVector(air.right,6)
+ magic.line(b.mark.position,end,true)
+ pulses.push({v:end.clone(),born:run,tint:'#ff9540',duration:.25,size:stopped?34:9,chaff:true})
+ if(stopped){
+ burst(v,12,false);sound(950,.12,130,v)
+ scene.remove(b.m);shots.splice(shots.indexOf(b),1);continue
+ }
+ }
+ }
+ if(!b.bad&&b.homing&&b.mark?.aggressive&&!b.aggressiveChecked&&v.distanceTo(b.mark.position)<105){
+  b.aggressiveChecked=true
+  if(Math.random()<.5){
+   magic.line(b.mark.position,v,true)
+   pulses.push({v:v.clone(),born:run,tint:'#ffad55',duration:.25,size:26,chaff:true})
+   scene.remove(b.m);shots.splice(shots.indexOf(b),1);continue
+  }
+ }
  const daughter=forkShell(b)
  if(daughter){
  scene.add(daughter.m);shots.push(daughter)
@@ -1340,7 +1414,7 @@ function combat(dt,armed=true){
  if(b.scatterTime>0){
  b.scatterTime=Math.max(0,b.scatterTime-dt)
  v.addScaledVector(b.v,dt*b.scatterSpeed)
- if(!b.scatterTime&&!b.pirate){b.ttl=Math.min(b.ttl,b.life+.1);b.evaded=true}
+ if(!b.scatterTime&&!b.pirate&&b.disoriented){b.ttl=Math.min(b.ttl,b.life+.1);b.evaded=true}
  }else if(b.evaded&&b.bad)v.addScaledVector(b.v,dt*b.scatterSpeed)
  else if(b.bad&&b.homing&&!b.pirate)v.addScaledVector(b.v.copy(to).sub(v).normalize(),dt*shotSpeed('hostile'))
  else{
@@ -1373,7 +1447,7 @@ function combat(dt,armed=true){
  else if(b.bike)b.rate=tune.bike.bullet
  else if(b.escort)b.rate=tune.drone.bullet
  else if(b.enemyGun)b.rate=mode==='flight'?tune.fighter.bullet:8
- else if(!b.shell&&!b.pirate&&!b.homing)b.rate=T.MathUtils.damp(b.rate,mode==='flight'||mode==='intro'?shotSpeed(b.type):(b.bad?4:b.damage===38?72:14),6,dt)
+ else if(!b.arcHit&&!b.shell&&!b.pirate&&!b.homing)b.rate=T.MathUtils.damp(b.rate,mode==='flight'||mode==='intro'?shotSpeed(b.type):(b.bad?4:b.damage===38?72:14),6,dt)
  v.addScaledVector(b.v,dt*b.rate)
  if(b.blastDrift){v.addScaledVector(b.blastDrift,dt);b.blastDrift.multiplyScalar(Math.exp(-dt*2.5))}
  }
@@ -1401,8 +1475,9 @@ function combat(dt,armed=true){
  scene.remove(b.m);shots.splice(shots.indexOf(b),1);continue
  }
  }
+ const matches=t=>!b.arcHit||b.arcHit===t
  const bag=!b.bad&&mode==='flight'&&ships.raiders.find(r=>{
- if(r.hp<=0)return false
+ if(!matches(r)||r.hp<=0)return false
  const q=r.position,contact=near(q)
  if(contact.distanceToSquared(q)>70*70)return false
  hullHit=hullContact(r,before,v,extra*.55)
@@ -1410,10 +1485,10 @@ function combat(dt,armed=true){
  const local=contact.sub(q).applyQuaternion(r.group.quaternion.clone().invert())
  return (local.x**2+local.y**2)/(7.5*r.group.scale.x+extra)**2+local.z**2/(19*r.group.scale.x+extra)**2<=1
  })
- const gun=boss.active&&!b.bad&&boss.guns.find(g=>boss.visible(g,before)&&near(g.position).distanceTo(g.position)<11+extra)
- const escort=alpine&&!b.bad&&mode==='flight'&&mountainside.drones.find(o=>o.hp&&near(o.position).distanceTo(o.position)<3)
- const victim=stage===3&&!b.bad?([...city.parts,...cityGuard.units,...cityRaid.units].find(t=>t.hp>0&&near(t.position).distanceTo(t.position)<(t.castle?t.radius:t.bomber?9:t.bike?5:2.5)+extra)):!b.bad&&mode==='flight'&&targets.find(t=>t.hp>0&&t.model.visible&&near(t.position).distanceTo(t.position)<(t.guard?10:t.bomber?9:5.5)+extra)
- const wingman=!b.bad&&mode==='flight'&&ambushMate?.hp>0&&near(ambushMate.position).distanceTo(ambushMate.position)<1.5+extra?ambushMate:null
+ const gun=boss.active&&!b.bad&&boss.guns.find(g=>matches(g)&&boss.visible(g,b.arcHit?p:before)&&near(g.position).distanceTo(g.position)<11+extra)
+ const escort=alpine&&!b.bad&&mode==='flight'&&mountainside.drones.find(o=>matches(o)&&o.hp&&near(o.position).distanceTo(o.position)<3)
+ const victim=stage===3&&!b.bad?([...city.parts,...cityGuard.units,...cityRaid.units].find(t=>matches(t)&&t.hp>0&&near(t.position).distanceTo(t.position)<(t.castle?t.radius:t.bomber?9:t.bike?5:2.5)+extra)):!b.bad&&mode==='flight'&&targets.find(t=>t.hp>0&&t.model.visible&&near(t.position).distanceTo(t.position)<(t.guard?10:t.bomber?9:5.5)+extra)
+ const wingman=matches(ambushMate)&&!b.bad&&mode==='flight'&&ambushMate?.hp>0&&near(ambushMate.position).distanceTo(ambushMate.position)<1.5+extra?ambushMate:null
  if(victim?.bike&&b.homing&&catchesRocket(victim)){
  scene.remove(b.m);b.m=projectile('hostile',victim.position);scene.add(b.m)
  b.bad=b.pirate=true;b.type='hostile';b.m.scale.setScalar(1.6);b.guided=false;b.balloon=null;b.life=0;b.returned=true;b.jink=(victim.catches%2?1:-1)*victim.catches
@@ -1423,7 +1498,7 @@ function combat(dt,armed=true){
  }
  const struck=victim||wingman||escort||gun||bag
  const contact=hullHit||struck?.position||to
- const hit=(struck||!b.balloon&&!b.evaded&&!b.scatterTime&&to&&near(to).distanceTo(to)<fuse)&&
+ const hit=(struck||matches(e)&&!b.balloon&&!b.evaded&&!b.scatterTime&&to&&near(to).distanceTo(to)<fuse)&&
  !(alpine&&terrainHit(offset?v.clone().add(offset):v,offset?contact.clone().add(offset):contact))
  if(hit)v.copy(hullHit||near((victim||wingman||escort||gun||bag)?.position||to))
  if(b.homing&&mode==='flight')contrails.add(before,v)
@@ -1436,7 +1511,13 @@ function combat(dt,armed=true){
  if(hit){
  if(b.pirate)rocketBlast(v,(alpine?tune.armored:tune.pirate).blastRadius)
  pulses.push({v:v.clone(),born:run,tint:b.tint||red,duration:b.homing?.32:.18,size:b.homing?42:b.damage===38?31:b.shell?44:24,chaff:b.bullet||b.shell})
- const damage=b.railPower?tune.lance.base+Math.round(tune.lance.extra*b.railPower):b.type==='scatter'?scatterDamage(b.distance):b.type==='twin'?tune.twin.damage:b.homing?tune.missile.damage:b.damage
+ const impactTarget=struck||e
+ if(!b.bad&&!b.arcHit&&mode==='flight'&&impactTarget&&!bag&&(stats.arc||stats.wind||stats.cold)){
+ magic.hit(impactTarget,b.v,stats,stats.arc?livingTargets():[],clearArc,bolt)
+ if(stats.cold)pulses.push({v:v.clone(),born:run,tint:'#9aeaff',duration:.54,size:30,chaff:true})
+ }
+ const raw=b.railPower?tune.lance.base+Math.round(tune.lance.extra*b.railPower):b.type==='scatter'?scatterDamage(b.distance):b.type==='twin'?tune.twin.damage:b.homing?tune.missile.damage:b.damage
+ const damage=b.bad?raw:raw*(b.homing&&isBoss(impactTarget)?levelRules[stage].warhead/100:b.homing||b.arcHit?1:stats.heavy)
  const count=b.homing?26:b.damage===38?18:14
  for(let i=0;i<count;i++)sparks.push({v:v.clone(),d:new T.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(b.homing?29:b.bullet?26:14),tint:b.tint||red,life:.12+Math.random()*.15})
  if(b.homing)sound(137,.28,28)
@@ -1445,10 +1526,11 @@ function combat(dt,armed=true){
  wingman.hp=Math.max(0,wingman.hp-damage*power)
  if(!wingman.hp){
  debris.disc(wingman,b.v);wingman.visible=false
- ambushMate=null;ambushChase=null;killLift(.5);earnXP(enemyXP)
+ ambushMate=null;ambushChase=null;killLift(.5);earnDefeat(wingman)
  say('MELEE FLANKER DOWN')
  }
  }else if(victim){
+ if(!b.bad)victim.lastHit=run
  if(victim.castle)city.damage(damage*power,victim)
  else victim.hp=Math.max(0,victim.hp-damage*power)
  if(!victim.hp){
@@ -1465,7 +1547,7 @@ function combat(dt,armed=true){
  if(victim.bomber)debris.disc(victim.model,b.v,2.6)
  else burst(victim.position,42)
  cityGuard.defeat(victim);victim.model.visible=false
- killLift(mediumCity()?(victim.kind==='escort'?.1:.3):(victim.kind==='escort'?.2:.5));earnXP(victim.kind==='escort'?20:enemyXP,true)
+ killLift(mediumCity()?(victim.kind==='escort'?.1:.3):(victim.kind==='escort'?.2:.5));earnDefeat(victim,victim.kind==='escort'?14:enemyXP)
  say(victim.kind.toUpperCase()+' DOWN');continue
  }
  if(victim.guard&&!summit.remaining())surge()
@@ -1474,11 +1556,12 @@ function combat(dt,armed=true){
  else {ragdolls.drop(victim,b.v);burst(victim.position,24)}
  victim.model.visible=false
  if(balloon===victim)balloon=null
- killLift(victim.guard?1:victim.bomber?.9:.4);earnXP(enemyXP)
+ killLift(victim.guard?1:victim.bomber?.9:.4);earnDefeat(victim)
  say((victim.bomber?'BOMBER':victim.bike?'OUTRIDER':'YETI')+' DOWN')
  }
- }else if(escort){escort.hp=Math.max(0,escort.hp-damage*power);if(escort.hp)continue;earnXP(20,true);killLift(.2);debris.disc(escort.model,b.v,1.2);escort.model.visible=false}else if(gun){
- boss.hit(gun,b.homing?tune.missile.damage*power:damage*power)
+ }else if(escort){escort.lastHit=run;escort.hp=Math.max(0,escort.hp-damage*power);if(escort.hp)continue;earnDefeat(escort,14);killLift(.2);debris.disc(escort.model,b.v,1.2);escort.model.visible=false}else if(gun){
+ gun.lastHit=run
+ boss.hit(gun,damage*power)
  if(!gun.hp){
  if(balloon===gun)balloon=null
  burst(gun.position,75);impact(.65);say('GUN DESTROYED  /  '+boss.remaining+' LEFT')
@@ -1494,6 +1577,7 @@ function combat(dt,armed=true){
  say(bag.shield.active?'SHIELDED  /  FLANK THE BALLOON':'SHIELD BROKEN')
  continue
  }
+ if(!b.arcHit&&(stats.arc||stats.wind||stats.cold))magic.hit(bag,b.v,stats,stats.arc?livingTargets():[],clearArc,bolt)
  const band=clamp(Math.round(v.clone().sub(bag.position).applyQuaternion(bag.group.quaternion.clone().invert()).z/bag.group.scale.x/3.27)+5,0,10)
  const plated=!hullHit&&alpine&&covered(band,bag.slot)
  const factor=hullHit?pirateStats().hull/100:plated?1-tune.armored.resist/100:1
@@ -1502,7 +1586,7 @@ function combat(dt,armed=true){
  bag.hp=Math.max(0,bag.hp-loss)
  if(hullHit||plated)say((hullHit?'HULL':'ARMOR')+'   /   −'+loss.toFixed(1)+' HP')
  if(!bag.hp){
- debris.ship(bag,b.v);surge();killLift(alpine?.8:.5);earnXP(enemyXP)
+ debris.ship(bag,b.v);surge();killLift(alpine?.8:.5);earnDefeat(bag)
  if(bag===balloon)balloon=null
  say(hullHit?'HULL DESTROYED':'BALLOON POPPED')
  }
@@ -1532,11 +1616,12 @@ function duel(dt,x,y){
  }
  const u=clamp(time/clashTime,0,1),t=T.MathUtils.smootherstep(u,0,1)
  const side=arrival.side,arc=Math.sin(Math.PI*t)
+ const opening=Math.sin(Math.PI*Math.min(1,u/.55))*(1-T.MathUtils.smoothstep(u,.32,.7))
  // Follow the enemy's incoming tangent, then fold it into the clash.
  const tangent=clashTime*u*(1-u)**3
- p.x=side*(.46*t+.72*arc)
+ p.x=side*(.46*t+.72*arc+2.4*opening)
  p.y=4.5+.32*arc
- r.x=arrival.r.x*(1-t)+arrival.relative.x*tangent-side*(.46*t+1.65*arc)
+ r.x=arrival.r.x*(1-t)+arrival.relative.x*tangent-side*(.46*t+1.65*arc+2.4*opening)
  r.y=T.MathUtils.lerp(arrival.r.y,4.5,t)+arrival.relative.y*tangent-.55*arc
  r.z=p.z+(arrival.r.z-arrival.p.z)*(1-t)+arrival.relative.z*tangent
  if(time>=clashTime&&time-dt<clashTime){
@@ -1699,7 +1784,8 @@ function duel(dt,x,y){
  return
  }
  if(e.rammer&&!keys.r&&time>.65&&dist(p,r)<2){change('close');enemyFire=.5;return}
- if(!drill&&!keys.r&&rangeGuard<=0&&dist(p,r)<2.4&&Math.hypot(p.x,p.y-4.5)<1.7){
+ if(e.aggressive&&dist(p,r)<4.4){rival.v.addScaledVector(r.clone().sub(p).normalize(),15*dt);enemyFire=Math.min(enemyFire,.65)}
+ if(!drill&&!keys.r&&!e.aggressive&&rangeGuard<=0&&dist(p,r)<2.4&&Math.hypot(p.x,p.y-4.5)<1.7){
  if(ready()){slamStart={p:p.clone(),r:r.clone()};change('slam');return}
  if(time>.65){change('close');enemyFire=.95;return}
  }
@@ -1750,6 +1836,15 @@ function update(dt){
  return
  }
  if(!offer&&!reveal&&pending&&run>=choiceAt&&mode==='flight'&&!chase.rebound){refit();return}
+ magic.tick(dt,(t,delta)=>{
+ if(t.gun){boss.gust.add(delta).clampLength(0,8);return}
+ if(t.castle){city.gust(delta);return}
+ if(t.shield){t.gust??=new T.Vector3();t.gust.add(delta).clampLength(0,14);return}
+ if(t.bomber){t.drift??=new T.Vector3();t.drift.add(delta).clampLength(0,16);return}
+ if(t===e&&mode!=='flight')return
+ if(t.model&&t.model.position!==t.position)t.model.position.add(delta)
+ t.position.add(delta)
+ })
  contrails.advance(dt)
  ships.tick(dt,point=>debris.blast(point,24,true))
  debris.tick(dt);ragdolls.tick(dt);laser.step(dt)
@@ -1766,7 +1861,7 @@ function update(dt){
  }
  if(mode!=='flight'){pilot.impulse(rollDir*17,pilot.v.y*.35);pilot.active=0}
  sound(620,.25,120)
- if(scatterIncoming(shots,p,mode==='flight'))say('MISSILES SCATTERED')
+ if(scatterIncoming(shots,p,mode==='flight',levelRules[stage].confusion))say('MISSILES SCATTERED')
  }
  }
  if(stage!==3&&!drill&&mode!=='slam'){
@@ -1777,7 +1872,7 @@ function update(dt){
  }
  if(mode==='range'&&keys.track&&e&&rack.track(e,dt,salvo))sound(820,.1,1250)
  if(mode==='flight'){
- if(!drill)powers.tick(p,air,run,activatePower)
+ if(!drill)powers.tick(p,air,run,activatePower,saveLift)
  free+=dt
  if(padActive&&padFrame){
  air.yaw+=dt*padFrame.aim.x*2.5*tune.flight.mouse
@@ -1786,8 +1881,8 @@ function update(dt){
  air.yaw+=dt*mouseX*Math.abs(mouseX)*2.8*tune.flight.mouse
  air.pitch+=(mouseY*1.14-air.pitch)*dt*5
  }
- rack.marks=rack.marks.map(front).filter(t=>t.hp>0&&t.visible!==false&&p.distanceTo(t.position)<=tune.missile.range&&(!t.gun||boss.visible(t,p)))
- if(keys.track&&!leaving&&!(keys.shift&&locked)){
+ rack.marks=rack.marks.map(front).filter(t=>t.hp>0&&t.visible!==false&&p.distanceTo(t.position)<=tune.missile.range&&(!t.gun||t.phase===boss.phase))
+ if(keys.track&&(!leaving||boss.active)&&!(keys.shift&&locked)){
  const target=selectTarget()
  if(rack.track(target,dt,salvo))sound(820,.1,1250)
  }else if(!keys.track){rack.track(null,dt,salvo)}
@@ -1798,7 +1893,7 @@ function update(dt){
  raid.reset();balloon=null
  clear();say('THE THREE   /   BREAK THE ICE GATE')
  }
- if(alpine)mountainside.tick(p,air,dt,run,alpineFire,r=>{r.hp=0;debris.ship(r,air.v);surge();killLift(.8);earnXP(enemyXP);say('RIGGING CUT')},hurt,a=>{
+ if(alpine)mountainside.tick(p,air,dt,run,alpineFire,r=>{r.hp=0;debris.ship(r,air.v);surge();killLift(.8);earnDefeat(r);say('RIGGING CUT')},hurt,a=>{
  if(roll>0||inv>0||!menu.hidden)return false
  air.cool=.38;air.grip=air.chain=air.rescue=air.recovery=0
  chase.diving=chase.committed=chase.rebound=false
@@ -1810,7 +1905,7 @@ function update(dt){
  a.fell=false;burst(a.position,38)
  if(a.guard&&!summit.remaining())surge()
  if(balloon===a)balloon=null
- killLift(a.guard?1:.4);earnXP(enemyXP);say('YETI FALL')
+ killLift(a.guard?1:.4);earnDefeat(a);say('YETI FALL')
  }
  if(!menu.hidden)return
  if(stage===3){
@@ -1821,7 +1916,7 @@ function update(dt){
  pulses.push({v:q,born:run,tint:amber,duration:.4,size:55})
  if(p.distanceTo(q)<tune.bomber.radius&&(p.y-q.y)<30&&roll<=0)hurt(tune.bomber.bomb)
  })
- city.tick(p,air.v,dt,attack=>{
+ city.tick(p,air.v,dt*Math.min(1,...city.parts.map(t=>t.pace||1)),attack=>{
  if(roll>0||inv>0)return
  hurt(attack==='bite'?24:attack==='fire'?18:attack?19:11)
  if(attack===true){air.v.y=Math.min(-32,air.v.y-28);impact(.9);say('CHAIN STRIKE')}
@@ -1847,7 +1942,7 @@ function update(dt){
  }
  })
  if(raid.warning&&Math.floor(raid.warning*2)!==Math.floor((raid.warning+dt)*2))sound(610,.13,360)
- if(!drill||drill===drills[5])for(const rider of drill?[bike]:bikes)rider.tick(p,dt,ships,bikeFire)
+ if(!drill||drill===drills[5])for(const rider of drill?[bike]:bikes)rider.tick(p,dt*(rider.target.pace||1),ships,bikeFire)
  if(!drill){
  pirateFire(dt)
  if(stage!==3&&!alpine)frigatePads.tick(p,dt,run,(m,v,target,arc)=>{
@@ -1858,7 +1953,7 @@ function update(dt){
  [e,ambushMate,...ships.raiders,...targets,...mountainside.drones])
  }
  if(e&&!leaving&&!e.skip){
- chase.fly(e.position,p,dt,e.rammer?air.v:null)
+ chase.fly(e.position,p,dt*(e.pace||1),e.rammer?air.v:null)
  if(chase.grinding&&Math.random()<dt*45)sparks.push({v:e.position.clone(),d:chase.velocity.clone().multiplyScalar(-.4),tint:amber,life:.25})
  if(alpine)e.position.y=Math.max(e.position.y,elevation(e.position.x,-e.position.z)+3)
  separate(e.position,chase.velocity,ships)
@@ -1870,7 +1965,7 @@ function update(dt){
  if(!air.down&&chase.guide(air,p,e.position,keys,dt,locked&&keys.track)==='miss')say('MISSED  /  PULL UP')
  }
  if(mode==='flight'&&ambushMate?.hp>0){
- ambushChase.fly(ambushMate.position,p,dt,air.v)
+ ambushChase.fly(ambushMate.position,p,dt*(ambushMate.pace||1),air.v)
  separate(ambushMate.position,ambushChase.velocity,ships)
  ambushHitCool=Math.max(0,ambushHitCool-dt)
  if(p.distanceTo(ambushMate.position)<5&&ambushHitCool<=0){
@@ -1899,6 +1994,7 @@ function update(dt){
  air.easy=preferences.difficulty==='Easy'
  air.lakeScale=levelRules[stage].lake
  state=air.step(p,keys,dt,boost,lift,roll>0?rollDir:0,pursuit||!!chase.rebound,!!chase.rebound)
+ if(stage===3)city.cloudPush(p,air.v,dt)
  if(stage!==3&&!boss.active)separate(p,air.v,ships)
  const strikeDirection=chase.diving?air.v.clone():null
  if(e&&chase.strike(air,p,e.position)){
@@ -1917,7 +2013,7 @@ function update(dt){
  if(!state.rise&&!air.down&&lift>0&&inv<=0&&lift<liftCapacity)restoreLift(dt*.012)
  if(goldLift)restoreLift(tune.terrain.refund/100)
  else if(state.rates.liftCost){
- lift=Math.max(0,lift-dt*state.rates.liftCost*stats.lift)
+ lift=Math.max(0,lift-dt*state.rates.liftCost*stats.lift*(1-assist()))
  if(!lift)dropOut()
  }
  if(stage!==3&&!alpine&&(boss.active||-p.z>=approach))siege(dt)
@@ -1958,8 +2054,9 @@ function update(dt){
  if(!drill&&!alpine&&!ambushDone&&!e&&free>4&&-p.z>=3450)spawnMeleeAmbush()
  if(!drill&&!(alpine&&summit.active)&&!e&&free>(alpine?12:4)&&index<(alpine?3:7)&&-p.z>=(alpine?[350,2550,4880]:[350,1120,2070,2970,3890,4870,5850])[index]){
  chase=new Pursuit()
- e=foes[index++];e.pattern=0;e.dodgeAt=0;e.visible=true;e.position.set(alpine?p.x:center(-p.z+155),alpine?p.y:shelf(-p.z+155)+24,p.z-155);enemyFire=2
+ e=foes[alpine&&index===1?9:index];index++;e.pattern=0;e.dodgeAt=0;e.visible=true;e.position.set(alpine?p.x:center(-p.z+155),alpine?p.y:shelf(-p.z+155)+24,p.z-155);enemyFire=2
  if(e.rammer)say('MELEE FIGHTER   /   INBOUND')
+ if(e.aggressive)say('AGGRESSIVE FIGHTER   /   PROJECTILE DUEL')
  }
  if(e){
  let r=e.position
@@ -2540,11 +2637,13 @@ function render(dt){
  if(flight||mode==='range'){
  const name=['TWIN','SCATTER','LANCE'][primary]
  label(name+(gear.filter(Boolean).length>1?'  [F]':'')+'   /   '+rack.marks.length+' of '+salvo+' LOCKED',W-20,H-(flight&&preferences.hud==='Deco'?169:flight?89:45),ice,12,'right')
+ if(keys.track&&rack.marks.length>=salvo&&salvo>0)label('ALL '+salvo+' MISSILES LOCKED  /  RELEASE '+(padActive?'LT':'RMB'),W/2,H*.36,'#77ffbd',19)
  const hint=preferences.hints&&(run<9||keys.track||rack.marks.length)
  label(flight&&!padActive&&shots.some(b=>b.homing&&!b.bad&&b.guided)?(keys.v?'RELEASE V  /  PILOT VIEW':'HOLD V  /  MISSILE CAM'):rocket>0?'RELOAD '+rocket.toFixed(1)+'s':hint?(padActive?'HOLD LT':'HOLD RMB')+'   /   RELEASE TO FIRE':'MISSILES READY',W-20,H-(flight&&preferences.hud==='Deco'?187:flight?107:65),amber,11,'right')
  if(keys.track&&rack.focus&&!rack.marks.includes(rack.focus)&&!occluded(rack.focus.position))ring(rack.focus.position,red,3*(26-7*rack.progress))
- if(flight&&keys.track)for(const t of new Set([rack.focus,...rack.marks])){
+ if(flight)for(const t of new Set([rack.focus,...rack.marks,...livingTargets().filter(t=>t.lastHit!==undefined&&run-t.lastHit<3)])){
  if(!t?.hp||t.castle||t.shield||t.model?.visible===false||occluded(t.position))continue
+ if(t.position.clone().sub(p).normalize().dot(air.aim)<.2)continue
  const lead=pips.predict(t,p,[tune.twin.speed,tune.scatter.speed,tune.lance.speed][primary])
  const [x,y,z]=project(t.position),[lx,ly,lz]=project(lead)
  if(z>=1||lz>=1||lx<0||lx>W||ly<0||ly>H)continue
@@ -2575,12 +2674,12 @@ function render(dt){
  }
  }
  }
- const focusHud=flight&&!(stage===3&&city.active)&&!offer&&!reveal&&(air.grip&&air.v.length()>air.limit*.85||!e&&!ambushMate&&!ships.raiders.some(r=>r.hp&&r.position.distanceTo(p)<300)&&!targets.some(t=>t.hp&&t.model?.visible&&t.position.distanceTo(p)<300)&&!cityGuard.units.some(t=>t.hp&&t.position.distanceTo(p)<300)&&![...mountainside.drones,...cityRaid.units].some(t=>t.hp&&t.position.distanceTo(p)<300)&&kills>0)
+ const focusHud=flight&&!keys[' ']&&!keys.shift&&!air.down&&!stall&&!activeHazardWarnings(flight,shots).some(w=>w.urgent)&&!(stage===3&&city.active)&&!offer&&!reveal&&(air.grip&&air.v.length()>air.limit*.85||!e&&!ambushMate&&!ships.raiders.some(r=>r.hp&&r.position.distanceTo(p)<300)&&!targets.some(t=>t.hp&&t.model?.visible&&t.position.distanceTo(p)<300)&&!cityGuard.units.some(t=>t.hp&&t.position.distanceTo(p)<300)&&![...mountainside.drones,...cityRaid.units].some(t=>t.hp&&t.position.distanceTo(p)<300)&&kills>0)
  if(focusHud){
  g.save();g.translate(-12,H-150);g.scale(1.45,1.45)
  pilotHUD(g,920,250,preferences.hud,{lift:lift/liftCapacity,boost:boost/tank,slots:recoveryCapacity(),reserve,flight:true,air:air.airspeed,ground:air.groundSpeed})
  g.restore()
- }else pilotHUD(g,W,H,preferences.hud,{stageText,progress,xpText,xp:(xp-(level-1)*100)/100,lift:lift/liftCapacity,boost:flight?boost/tank:energy/100,slots:recoveryCapacity(),reserve,flight,air:air.airspeed,ground:air.groundSpeed})
+ }else pilotHUD(g,W,H,preferences.hud,{stageText,progress,xpText,xp:(xp-(level-1)*135)/135,lift:lift/liftCapacity,boost:flight?boost/tank:energy/100,slots:recoveryCapacity(),reserve,flight,air:air.airspeed,ground:air.groundSpeed})
  if(!flight)label(Math.round(speed)+' m/s',W-20,H-20,amber,19,'right')
  if(!focusHud){
  if(mode==='close'&&e){
@@ -2637,7 +2736,7 @@ function render(dt){
  }
  const delta=city.focus.clone().sub(p)
  const turn=Math.atan2(delta.dot(air.right),delta.dot(air.aim))
- const title=city.unleashed?'EMBER WYRM   /   '+parts.length+' WINGS':city.returning?'II   /   THE PURSUIT':'I   /   SKY CITADEL'
+ const title=city.unleashed?'EMBER WYRM   /   '+parts.length+' WINGS':city.turretRound===2?'II   /   REINFORCED PARAPETS':city.returning?'I   /   THE PURSUIT':'I   /   SKY CITADEL'
  const route=city.unleashed?(parts.length?'BREAK THE WING JOINTS':'SKY CLEAR'):city.exposed?'DESTROY THE HEART':city.returning&&!city.vulnerable?'CHASE  '+Math.floor(city.progress*100)+'%   /   '+parts.length+' PARAPETS':'BREAK THE PARAPETS'
  label(title,W/2,35,amber,15)
  // Map left and right wings from the front pair outward from the centre.
@@ -2664,7 +2763,7 @@ function render(dt){
  else if(!offer&&briefing&&!raid.warning&&!warn&&!stall&&note<=0)label(['YOUR HEALTH IS YOUR LIFT','YOUR LIFT IS YOUR HEALTH','YOU LOSE YOUR LIFT, YOU FALL AND FAIL','BE THE INVADERS','UPDRAFTS ARE YOUR NEIGHBOR','GRIND OUR GREEN FREIGHTERS','OVER AND OUT, DISC RAIDER'][Math.min(6,Math.floor(Math.max(0,run-2)/3))],W/2,68,ice,15)
  if(flight){
  for(const d of powers.drafts)if(d.group.visible&&p.distanceTo(d.position)<(stage===3&&city.active?72:630)){
- const [x,y,z]=project(d.position);if(z<1&&z> -1)label(d.kind==='multi'?'MULTI-GUN  +15 S':d.kind==='wings'?'\u2726 ANGEL WINGS':'\u25c6 32\u00d7 MISSILE STORM',x,y-25,'#'+d.color.toString(16),15)
+ const [x,y,z]=project(d.position);if(z<1&&z> -1)label(d.kind==='multi'?'MULTI-GUN  +'+Math.round(15*d.bonus)+' S':d.kind==='wings'?'ANGEL WINGS  '+Math.round(6*d.bonus)+' S':Math.round(32*d.bonus)+'x MISSILE STORM',x,y-25,'#'+d.color.toString(16),15)
  }
  if(air.wings>0)label('ANGEL WINGS  '+air.wings.toFixed(1)+' S',W/2,H*.72,'#9effff',24)
  }

@@ -1,3 +1,4 @@
+import {levelRules} from './level-settings.js'
 import {buildRange} from './range.js'
 import * as T from 'three'
 const {smoothstep}=T.MathUtils
@@ -10,6 +11,7 @@ const bends=[],spans=[]
 export function generateRoute(seed=Math.floor(Math.random()*2147483646)+1){
  routeSeed=seed
  let n=seed
+ const settings=levelRules[1]
  const random=()=>((n=n*16807%2147483647)/2147483647)
  const shift=range=>5*Math.round((2*random()-1)*range/5)
  lakes.splice(0,3,1110+shift(70),3430+shift(90),6020+shift(80))
@@ -20,8 +22,8 @@ export function generateRoute(seed=Math.floor(Math.random()*2147483646)+1){
  for(let i=0;i<36;i++){
  const turn=(random()<.5?-1:1)*(35+random()*73)
  x=T.MathUtils.clamp(x+turn,-108,108)
- bends[i]=x
- spans[i]=54+random()*41
+ bends[i]=x*settings.bends
+ spans[i]=(54+random()*41)*settings.width
  }
 }
 generateRoute()

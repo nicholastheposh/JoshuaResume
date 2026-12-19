@@ -1,3 +1,4 @@
+import {levelRules} from './level-settings.js'
 ﻿import {wallContact} from './grind.js'
 import * as T from 'three'
 
@@ -70,14 +71,14 @@ export function buildRange(root,seed){
  const x=i*step-1400,d=j*step-400,k=j*nx+i
  const distance=Math.abs(x-pathX(d))
  const saddle=smoothstep(d,6150,6450)
- const width=32+17*Math.sin(d*.009)+146*saddle
+ const width=levelRules[2].valley*(32+17*Math.sin(d*.009))+146*saddle
  const ramp=clamp((distance-width)/105,0,1)
  // A circular 70 degree transition from the valley into each flank.
  const arc=(1-Math.sqrt(1-(ramp*.94)**2))/.65883
  const relief=T.MathUtils.lerp(arc,smoothstep(ramp,.65,1),smoothstep(ramp,.83,1))
  const shelf=8+4*Math.sin(.024*d+x*.006)+2*Math.cos(x*.035)+saddle*(3+3*Math.cos(x*.061+d*.045))
  const strata=Math.sin(.026*d+.045*x)+.45*Math.sin(.085*d-.04*x)
- const rock=heights[k]*(1+.048*strata)
+ const rock=levelRules[2].peaks*heights[k]*(1+.048*strata)
  heights[k]=grade(d)+T.MathUtils.lerp(shelf,rock,relief)
  }
  // Perch on the actual crest, even where the route cuts into a spur.

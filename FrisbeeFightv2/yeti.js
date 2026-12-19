@@ -158,6 +158,7 @@ export function followWall(a,p,dt){
  a.slide=1;a.bound=0
 }
 export function animateYeti(a,p,air,dt,t,shoot,hit,grab){
+ dt*=a.pace||1
  if(!a.hp)return
  const {model,arms,legs,head,torso,ball,dust,tmp,s}=a
  const dist=-model.position.z+p.z

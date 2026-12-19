@@ -118,7 +118,7 @@ export function bomber(root){
  }
  guide.visible=false
  if(flying){
- clock+=dt
+ clock+=dt*Math.min(1,...formation.filter(u=>u.hp>0).map(u=>u.pace||1))
  const remaining=release-clock
  const active=formation.some(u=>u.hp>0)
  guide.visible=remaining>0&&active
@@ -137,6 +137,7 @@ export function bomber(root){
  q.x=T.MathUtils.lerp(anchor.x,lane,blend*.72)+side*23
  if(!alpine)q.x=T.MathUtils.clamp(q.x,wall(d,h,-1)+13,wall(d,h,1)-13)
  q.y=Math.max(anchor.y+side*7+Math.max(0,remaining)*6,floor(q.x,q.z)+19)
+ if(unit.drift)q.add(unit.drift.multiplyScalar(Math.exp(-dt*2)))
  unit.model.children[0].rotation.y+=dt*6
  unit.model.rotation.z=side*.09+.04*Math.sin(clock*2)
  const wake=release+lag/runSpeed

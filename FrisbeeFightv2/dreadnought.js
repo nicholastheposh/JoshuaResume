@@ -90,8 +90,9 @@ export function dreadnought(root){
  const mist=new T.InstancedMesh(new T.ConeGeometry(.54,9,5),new T.MeshBasicMaterial({color:0x83fffc,transparent:true,opacity:.52,depthWrite:false}),180)
  const drop=new T.Object3D()
  mist.frustumCulled=false;root.add(mist)
- const boss={guns,ship,base,active:false,remaining:8,breach:0,
+ const boss={gust:new V(),guns,ship,base,active:false,remaining:8,breach:0,
  reset(){
+ this.gust.set(0,0,0);base.set(center(depth),bed(depth)+64,-depth)
  this.turn=0;this.turnStart=0;this.phase=1;this.enraged=false;ship.rotation.y=0
  this.cooldown=this.warning=this.waveTime=0;wave.visible=false
  this.active=false;this.remaining=4;this.breach=0;mist.visible=false
@@ -114,8 +115,10 @@ export function dreadnought(root){
  }
  mist.instanceMatrix.needsUpdate=true
  }
+ ship.position.copy(base)
  ship.position.y=base.y+6*Math.sin(.55*t)
  ship.position.x=base.x+22*Math.sin(.24*t)
+ ship.position.add(this.gust.multiplyScalar(Math.exp(-dt*1.6)))
  for(const prop of rotors)prop.rotation.y+=dt*7
  const q=ship.position
  if(this.turn>0){

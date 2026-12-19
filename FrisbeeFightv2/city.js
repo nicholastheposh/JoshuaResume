@@ -1,3 +1,5 @@
+import {avenues} from './avenues.js'
+import {levelRules} from './level-settings.js'
 import {wyrm} from './wyrm.js'
 import * as T from 'three'
 import {alpine,bed} from './canyon.js'
@@ -37,9 +39,20 @@ export function columns(root){
  }
  }}
 }
-export function citadel(scene){
+export function citadel(scene,seed=1+Math.floor(Math.random()*2147483646)){
  const root=new T.Group(),castle=new T.Group(),blocks=[],dummy=new T.Object3D()
  scene.add(root);root.add(castle);root.visible=false
+ const cloudMaterial=new T.MeshBasicMaterial({color:0xc9dfed,transparent:true,opacity:.23,depthWrite:false,fog:true})
+ const cloudGeometry=new T.IcosahedronGeometry(1,1)
+ const clouds=new T.InstancedMesh(cloudGeometry,cloudMaterial,144)
+ const cloudDummy=new T.Object3D()
+ for(let i=0;i<144;i++){
+  const a=i*2.39996,r=570+(i%7)*67
+  cloudDummy.position.set(Math.sin(a)*r,340+(i%9)*35,-2600+Math.cos(a)*r)
+  cloudDummy.scale.set(100+(i%5)*26,53+(i%4)*19,144+(i%6)*15)
+  cloudDummy.updateMatrix();clouds.setMatrixAt(i,cloudDummy.matrix)
+ }
+ clouds.computeBoundingSphere();root.add(clouds)
  const stone=0xe3c19a,roof=0x276071,gold=0xe89e39,rock=0x434358
  const cube=new T.BoxGeometry(),spire=new T.ConeGeometry(1,1,8),round=new T.CylinderGeometry(1,1,1,8)
  const batches=new Map(),walls=[],detail=[]
@@ -58,7 +71,6 @@ export function citadel(scene){
  part(parent,spire,gold,x,y+h+2*r,z,r*.18,r,r*.18)
  for(let j=0;j<8;j++)part(parent,cube,rock,x+Math.sin(j*.785)*r,y+h*.84,z+Math.cos(j*.785)*r,1.6,h*.16,1.6)
  }
- // Five long avenues, separated by cross streets and open sky below.
  // Reuse a gilded fan-and-chevron panel across the street fronts.
  const panel=document.createElement('canvas');panel.width=256;panel.height=512
  const ink=panel.getContext('2d')
@@ -74,7 +86,7 @@ export function citadel(scene){
  }
  for(let i=-4;i<=4;i++)ink.fillStyle=i%2?'#b88946':'#ffce78',ink.fillRect(124+i*22,300-Math.abs(i)*14,8,161-Math.abs(i)*4)
  const map=new T.CanvasTexture(panel);map.colorSpace=T.SRGBColorSpace
- const plaques=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,side:T.DoubleSide}),512)
+ const plaques=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,side:T.DoubleSide}),768)
  plaques.count=0;root.add(plaques)
  function plaque(x,y,z,w,angle){
  dummy.position.set(x,y,z);dummy.rotation.set(0,angle,0);dummy.scale.set(w,w*2,1);dummy.updateMatrix()
@@ -84,7 +96,37 @@ export function citadel(scene){
  const rise=z=>360*T.MathUtils.smoothstep(-z,200,2530)
  const height=(x,z)=>rise(z)-105-52*(x/760)**2
  // Roads wander across each district and reconnect near the castle gates.
- const roadOffset=z=>(42*Math.sin(z*.0031)+18*Math.sin(z*.007))*T.MathUtils.smoothstep(-z,160,480)*(1-T.MathUtils.smoothstep(-z,2200,2530))
+ const layout=avenues(seed,levelRules[3],rise)
+ const roadOffset=z=>layout.center(-z)
+ const link=new T.TorusGeometry(2.1,.58,5,10)
+ function tether(x,z,y){
+ const floor=height(x,z)-2
+ const count=Math.ceil((y-floor)/5.5)
+ for(let i=0;i<count;i++){
+ dummy.rotation.y=i%2*Math.PI/2
+ part(root,link,rock,x,floor+2+i*5.5,z,1,1.67,1)
+ }
+ dummy.rotation.y=0
+ part(root,round,gold,x,floor+3,z,4,6,4)
+ part(root,round,gold,x,y,z,3,4,3)
+ }
+ function deck(path,width){
+ for(let i=1;i<path.length;i++){
+ const a=path[i-1],b=path[i],v=b.clone().sub(a),length=v.length()
+ const mid=a.clone().lerp(b,.5),yaw=Math.atan2(v.x,v.z)
+ dummy.rotation.set(-Math.asin(v.y/length),yaw,0,'YXZ')
+ part(root,cube,roof,mid.x,mid.y,mid.z,width,3,length+1)
+ for(const side of [-1,1]){
+ const rim=new V(side*(width/2-.7),1.6,0).applyQuaternion(dummy.quaternion).add(mid)
+ part(root,cube,gold,rim.x,rim.y,rim.z,1,.6,length+1)
+ }
+ dummy.rotation.set(0,0,0)
+ const rx=Math.abs(Math.cos(yaw))*width/2,rz=Math.abs(Math.sin(yaw))*width/2
+ blocks.push({bridge:true,x:mid.x,z:mid.z,w:rx+Math.abs(v.x)*.5,d:rz+Math.abs(v.z)*.5,lo:Math.min(a.y,b.y)-1.5,y:Math.max(a.y,b.y)+1.9})
+ if(i%9===0&&mid.y>height(mid.x,mid.z)+24)tether(mid.x,mid.z,mid.y)
+ }
+ }
+ for(const path of layout.roads)deck(path,18)
  // A continuous rock shelf, with the approach road climbing toward the inner gates.
  const terrain=[],trim=[]
  function quad(out,a,b,c,d){out.push(...a,...b,...c,...c,...d,...a)}
@@ -143,31 +185,25 @@ export function citadel(scene){
  blocks.push({bridge:true,x:0,z,w:60,d:14,lo:y+188,y:y+210})
  }
 
- for(let row=0;row<4;row++)for(const s of [-1,1]){
- const avenue=s*(90+row*170)
- for(let j=0;j<16;j++){
- const z=-116-j*156+(j<2?0:18*Math.sin(j*4.7+row*2)),depth=j<2?156:108+26*(.5+.5*Math.cos(j*3+row))
- const phase=j*4.71+s*2+row*6.71
- const w=row?36+11*Math.cos(phase):38
- const x=avenue+(j<2?0:roadOffset(z))+(row?44*Math.sin(phase*.48)+20*Math.cos(z*.003+row):s*(j<2?0:Math.floor(j/3)%2*18))
- const tier=rise(z)
- const district=.5+.5*Math.cos((j-5)*Math.PI/4)
- const h=Math.max(j<2&&row===0?220:80,95+row*18+Math.round(92*j/15+district*(130+row*28)+35*Math.sin(phase)))
- const base=Math.min(tier-132,height(x,z)-8),top=h+base
+ for(const parcel of layout.parcels){
+ const {x,z,w,h,s,j,row,depth,phase}=parcel
+ const base=Math.min(height(x,z-depth/2),height(x,z+depth/2))-6,top=h+base
+ parcel.top=top
+ const tier=Math.min(rise(z),top-87)
  const color=[0xd9bc92,0x883d32,0xb68452,0x65928c][(j+row+(s+1))%4]
  // Mirror the flared terrace towers across the main avenue.
  if((j===2||j===8||j===13)&&row===0||row>0&&(j+row)%5===2){
  const floors=22
  for(let n=0;n<floors;n++){
  const f=n/(floors-1),y=base+h*n/floors
- const cx=x+s*(15-27*Math.pow(2*f-1,2)),r=30+5*Math.cos(f*6.28)
+ const cx=x+s*w*(.18-.36*Math.pow(2*f-1,2)),r=Math.min(w*.7,depth*.26)*(.88+.12*Math.cos(f*6.28))
  part(root,round,0x185069,cx,y+h/floors*.5,z,r,h/floors,r*1.42)
  part(root,round,0xffefcf,cx,y,z,r+3,2.4,r*1.42+3)
  if(n%4===0)part(root,round,0x54865c,cx,y+1.8,z,r+2,1.4,r*1.42+2)
  blocks.push({x:cx,z,r:r+3,rz:r*1.42+3,lo:y-1.2,y:y+h/floors})
  }
- part(root,round,gold,x-s*12,top,z,39,3,51)
- blocks.push({x:x-s*12,z,r:39,rz:51,lo:top-1.5,y:top+1.5})
+ part(root,round,gold,x-s*w*.18,top,z,w*.8,3,depth*.42)
+ blocks.push({x:x-s*w*.18,z,r:w*.8,rz:depth*.42,lo:top-1.5,y:top+1.5})
  continue
  }
  part(root,cube,color,x,base+h/2,z,w*2,h,depth)
@@ -176,8 +212,8 @@ export function citadel(scene){
  part(root,cube,gold,x,top+4,z,w*2,1,depth)
  for(const end of [-1,1]){
  for(let k=-3;k<=3;k++){
- part(root,cube,roof,x+k*9,base+h*.52,z+end*depth/2,4,h*.65,.32)
- part(root,cube,gold,x+k*9,base+h*.83,z+end*depth/2,4,1,.48)
+ part(root,cube,roof,x+k*w*.23,base+h*.52,z+end*depth/2,4,h*.65,.32)
+ part(root,cube,gold,x+k*w*.23,base+h*.83,z+end*depth/2,4,1,.48)
  }
  }
  for(const face of [-1,1]){
@@ -190,8 +226,8 @@ export function citadel(scene){
  }
  }
  // Elevated wings project from the building, leaving room to fly below.
- if((j+row)%4===1&&row>0){
- const span=30+row*7,wingX=x-s*(w+span/2),wingY=tier+110+(j%3)*38
+ if((j+row)%4===1&&row>0&&h>230){
+ const span=30+row*7,wingX=x-s*(w+span/2),wingY=top-29
  part(root,cube,color,wingX,wingY,z,span,38,62)
  part(root,cube,gold,wingX,wingY+19,z,span+1,2,63)
  part(root,cube,roof,wingX,wingY-19,z,span+1,2,63)
@@ -199,8 +235,8 @@ export function citadel(scene){
  }
  // Offset street wings and setbacks leave a continuous route around the core.
  const wing=7+Math.floor(13*(1+Math.sin(phase*1.72)))
- const edge=x-s*w,thickness=Math.min(wing,Math.abs(edge)-49)
- const wy=tier+26+53*Math.cos(phase),wz=z+Math.sin(phase)*24
+ const edge=x-s*w,thickness=Math.min(wing,parcel.inset+4)
+ const wy=Math.min(top-55,tier+26+53*Math.cos(phase)),wz=z+Math.sin(phase)*24
  if(thickness>5){
  const wx=edge-s*thickness/2
  part(root,cube,rock,wx,wy-33,wz,thickness,144,56)
@@ -252,20 +288,20 @@ export function citadel(scene){
  }
  // Staggered roof gardens above the transit decks.
  if(j%2===1){
- part(root,cube,0x537c54,x,top+5,z,62,1,depth-14)
+ part(root,cube,0x537c54,x,top+5,z,w*1.8,1,depth-14)
  for(let k=-3;k<=3;k++){
- part(root,round,0x64442e,x+19*s,top+8,z+k*14,1,6,1)
- part(root,spire,0x23574e,x+19*s,top+16,z+k*14,6,15,6)
+ part(root,round,0x64442e,x+w*.54*s,top+8,z+k*14,1,6,1)
+ part(root,spire,0x23574e,x+w*.54*s,top+16,z+k*14,6,15,6)
  }
  }
  if(j%2===0){
  deco(x,z,top+4,52,45+row*23+32*Math.cos(phase),76)
  }
- if(row&&j%3!==1){
+ if(row&&j%3!==1&&h>180&&parcel.inset>=24){
  const a=x-s*(w+14),b=z+36*Math.sin(phase),h=90+65*Math.sin(phase)
- part(root,cube,rock,a,tier-103+h/2,b,28,h,58)
- blocks.push({bridge:true,x:a,z:b,w:14,d:29,y:tier-103+h,lo:tier-103})
- deco(a,b,tier-103+h,28,57,57)
+ part(root,cube,rock,a,base+h/2,b,28,h,58)
+ blocks.push({bridge:true,x:a,z:b,w:14,d:29,y:base+h,lo:base})
+ deco(a,b,base+h,28,57,57)
  }else{
  for(const end of [-1,1])for(let k=-2;k<=2;k++){
  const length=65-Math.abs(k)*12
@@ -273,26 +309,20 @@ export function citadel(scene){
  }
 
  }
- if(row===0&&s===1||row>0){
- const span=row?94:2*(Math.abs(x)-w),middle=row?x-85*s:0
- for(const [level,offset] of [[-74,-33],[10,24],[201,-6]]){
- if((j+row+level)%3!==0)continue
- const y=rise(z+offset)+level+(row?row*16:0),depth=level>100?20:10
- part(root,cube,rock,middle,y,z+offset,span,7,depth)
- part(root,cube,gold,middle,y+3,z+offset,span,1,depth+1)
- for(const side of [-1,1])part(root,cube,roof,middle,y+5,z+offset+side*(depth/2-1),span,3,1)
- if(level<0){
- for(let k=-2;k<=2;k++)part(root,cube,0xab3824,middle+k*16,y+7,z+offset,15,6,6)
  }
- blocks.push({bridge:true,x:middle,w:span/2,d:depth/2,y:y+(level<0?10:7),lo:y-4,z:z+offset})
+ // Connect real rooftops, with a shallow arch over the lower district.
+ for(const [a,b] of layout.bridges){
+ const path=[]
+ for(let k=0;k<=48;k++){
+ const t=k/48
+ path.push(new V(T.MathUtils.lerp(a.x,b.x,t),T.MathUtils.lerp(a.top,b.top,t)+34*Math.sin(t*Math.PI),T.MathUtils.lerp(a.z,b.z,t)))
  }
- }
- }
+ deck(path,14)
  }
  // Long terraced buttresses leave the castle's orbit and return avenue clear.
  for(const side of [-1,1])for(let row=0;row<3;row++)for(let i=0;i<4;i++){
  const x=side*(178+row*95),z=-2560-i*154-row*39
- const lo=263+row*40,top=442+row*60+(i%2)*38
+ const lo=height(x,z)-8,top=442+row*60+(i%2)*38
  const width=24+row*6,depth=119
  part(root,cube,rock,x,(lo+top)/2,z,width,top-lo,depth)
  facades.push({x,z,w:width/2,d:depth/2,y:top,lo})
@@ -313,6 +343,7 @@ export function citadel(scene){
  const y=rise(z)+246
  for(const x of [-175,0,175]){
  const span=x===0?124:98
+ for(const side of [-1,1])tether(x+side*(span/2-5),z,y-17)
  part(root,cube,0x155369,x,y,z,span,33,38)
  for(let k=-2;k<=2;k++)part(root,cube,k===-2?gold:stone,x,y+k*8,z,span+2,1.6,39)
  blocks.push({bridge:true,x,z,w:span/2+1,d:20,lo:y-17,y:y+17})
@@ -327,28 +358,13 @@ export function citadel(scene){
  part(root,cube,roof,u,a-4,z,9.2,2,103)
  blocks.push({bridge:true,x:u,z,w:4.6,d:52.5,lo:a-5,y:a+3.5})
  }
+ tether(x,z,y-140)
  part(root,round,gold,x,y-70,z,11,140,11)
  blocks.push({x,z,r:11,lo:y-140,y})
  }
- // Curving elevated ramps form two rising spiral routes around the districts.
- for(const side of [-1,1])for(const start of [-720,-1550]){
- const points=[]
- for(let i=0;i<=96;i++){
- const t=i/96,a=t*Math.PI*3,centerZ=start-420*t
- points.push(new V(side*(160+50*Math.cos(a))+roadOffset(centerZ),rise(centerZ)+45+175*t,centerZ+40*Math.sin(a)))
- }
- for(let i=1;i<points.length;i++){
- const a=points[i-1],b=points[i],mid=a.clone().add(b).multiplyScalar(.5)
- const direction=b.clone().sub(a),length=direction.length()
- const deck=new T.Mesh(new T.BoxGeometry(16,2,length+1),new T.MeshStandardMaterial({color:roof,metalness:.4,roughness:.45}))
- deck.position.copy(mid);deck.quaternion.setFromUnitVectors(new V(0,0,1),direction.normalize());root.add(deck)
- const box=new T.Box3().setFromObject(deck),c=box.getCenter(new V()),size=box.getSize(new V())
- blocks.push({bridge:true,x:c.x,z:c.z,w:size.x/2,d:size.z/2,lo:box.min.y,y:box.max.y})
- }
- }
  // A second skyline of stacked lanterns and open triangular gateways.
  for(const side of [-1,1])for(let j=0;j<22;j++){
- const z=-82-j*122,y=rise(z)-110,x=side*(728+23*Math.sin(j))
+ const z=-82-j*122,y=height(side*760,z)-12,x=side*(728+23*Math.sin(j))
  const h=185+j*12+82*Math.sin(j*4+side)
  for(let k=0;k<3;k++){
  const span=36-7*k,a=y+k*h/3
@@ -358,6 +374,7 @@ export function citadel(scene){
  }
  if(j%3!==1)continue
  const mid=side*870
+ for(const sign of [-1,1])tether(mid+sign*95,z,y)
  for(const sign of [-1,1])for(let i=0;i<20;i++){
  const cx=mid+sign*(95-5*i),base=y+i*21
  part(root,cube,roof,cx,base+10.5,z,40,21,78)
@@ -370,6 +387,7 @@ export function citadel(scene){
  for(const side of [-1,1])for(let i=0;i<6;i++){
  const x=side*(i%2?142:128),z=-2540-i*108,y=375+42*((i+(side+1))%4)
  part(root,cube,roof,x,y,z,15,48,82)
+ for(const dz of [-26,26])tether(x,z+dz,y-24)
  for(const off of [-23,0,23])part(root,cube,gold,x,y+off,z,15.6,1.4,83)
  for(const off of [-26,26]){
  part(root,round,rock,x,y-26,z+off,8,5,8)
@@ -381,6 +399,7 @@ export function citadel(scene){
  for(let j=0;j<26;j++){
  const a=j*Math.PI*2/26,x=470*Math.sin(a),z=-2830+470*Math.cos(a)
  if(Math.abs(x)<230&&z>-2830)continue
+ for(const dx of [-23,23])tether(x+dx,z,314)
  part(root,round,rock,x,336,z,56,44,56)
  tower(root,x,358,z,32,102+45*Math.sin(j*3))
  blocks.push({x,z,r:34,lo:314,y:524+45*Math.sin(j*3)})
@@ -406,6 +425,11 @@ export function citadel(scene){
  blocks.push({x:0,z:-2830,r:116,y:361,lo:254})
  part(castle,round,rock,0,0,0,56,16,56)
  part(castle,round,gold,0,7,0,57,3,57)
+ for(const side of [-1,1]){
+ part(castle,round,rock,side*43,-4,14,9,13,9)
+ part(castle,round,gold,side*43,-11,14,7,2,7)
+ part(castle,spire,gold,side*43,-17,14,5,10,5)
+ }
  const turrets=[]
  for(const x of [-32,32])for(const z of [-32,32]){
  const model=new T.Group();castle.add(model);model.position.set(x,7,z)
@@ -416,7 +440,13 @@ export function citadel(scene){
  }
  const beacon=new T.Mesh(new T.OctahedronGeometry(6),new T.MeshBasicMaterial({color:0xff6c24,toneMapped:false}))
  beacon.position.y=53;model.add(beacon)
- turrets.push({model,position:new V(),castle:true,turret:true,beacon,hp:0,max:174,radius:15})
+ const reinforcement=new T.Group();model.add(reinforcement);reinforcement.visible=false
+ const ironMat=new T.MeshStandardMaterial({color:0x252939,metalness:.65,roughness:.4})
+ const shell=new T.Mesh(new T.CylinderGeometry(10,12,58,8),ironMat)
+ shell.position.y=22;reinforcement.add(shell)
+ const crown=new T.Mesh(new T.ConeGeometry(12,19,8),ironMat);crown.position.y=60;reinforcement.add(crown)
+ const eye=new T.Mesh(new T.OctahedronGeometry(7),new T.MeshBasicMaterial({color:0xff4c24,toneMapped:false}));eye.position.y=56;reinforcement.add(eye)
+ turrets.push({model,reinforcement,position:new V(),castle:true,turret:true,beacon,hp:0,max:174,radius:15})
  }
  tower(castle,0,6,0,22,76)
  const heart=new T.Mesh(new T.OctahedronGeometry(14),new T.MeshBasicMaterial({color:0xff5424,toneMapped:false}))
@@ -506,7 +536,14 @@ export function citadel(scene){
  const links=new T.InstancedMesh(new T.TorusGeometry(2.8,.79,7,16),new T.MeshStandardMaterial({color:0x433541,metalness:.48,roughness:.37}),count)
  const weight=new T.Mesh(new T.IcosahedronGeometry(10,1),new T.MeshStandardMaterial({color:0x332939,flatShading:true}))
  const band=new T.Mesh(new T.TorusGeometry(10,.88,7,24),new T.MeshBasicMaterial({color:0xff9b21}))
- weight.add(band);links.frustumCulled=false;root.add(links,weight)
+ weight.add(band)
+ for(let i=0;i<12;i++){
+ const a=i*2.39996,y=1-2*(i+.5)/12,r=Math.sqrt(1-y*y)
+ const spike=new T.Mesh(new T.ConeGeometry(2.2,8,6),new T.MeshStandardMaterial({color:0xb89355,metalness:.7,roughness:.3}))
+ const direction=new V(Math.cos(a)*r,y,Math.sin(a)*r)
+ spike.position.copy(direction).multiplyScalar(12);spike.quaternion.setFromUnitVectors(new V(0,1,0),direction);weight.add(spike)
+ }
+ links.frustumCulled=false;root.add(links,weight)
  const ring=new T.Mesh(new T.TorusGeometry(14,.65,6,48).rotateX(Math.PI/2),new T.MeshBasicMaterial({color:0xff4b22,transparent:true,opacity:.85,depthWrite:false}))
  root.add(ring)
  return {links,weight,side,ring,count,goal:new V(),cycle:-1}
@@ -518,13 +555,20 @@ export function citadel(scene){
  const clock=age-1.5-(side===1?3:0)
  if(clock<0)return
  const cycle=Math.floor(clock/6),t=clock%6
- const anchor=castle.localToWorld(new V(side*43,36,14))
+ const anchor=castle.localToWorld(new V(side*43,-4,14))
  if(c.cycle!==cycle){
  c.cycle=cycle;c.hit=false
  c.haul=returning&&!escaped&&castle.position.z< -180
  if(c.haul){
  goal.set(side*14,0,castle.position.z+150)
  goal.y=goal.x**2+(goal.z+2830)**2<116**2?368:height(goal.x,goal.z)+7
+ if(Math.abs(p.x-castle.position.x)<85&&p.distanceTo(castle.position)<180){
+ const sideAway=p.x>=castle.position.x?-1:1
+ const nearbyBuildings=facades.filter(b=>Math.sign(b.x)===sideAway&&Math.abs(b.z-castle.position.z)<150&&Math.abs(b.x-castle.position.x)<250)
+ nearbyBuildings.sort((a,b)=>Math.abs(a.z-castle.position.z)-Math.abs(b.z-castle.position.z))
+ const building=nearbyBuildings[0]
+ if(building)goal.set(building.x,building.y+5,building.z)
+ }
  }else goal.copy(p).addScaledVector(v,1.5)
  goal.sub(anchor).clampLength(0,420).add(anchor)
  }
@@ -563,14 +607,21 @@ export function citadel(scene){
  const target={position:new V(),model:heart,castle:true,max:315,radius:14}
  const dragon=wyrm(root,height,solid)
  const sources=turrets.map(()=>new V())
- let unleashed=false,volley=[]
+ let unleashed=false,volley=[],turretRound=1
  const remaining=()=>turrets.filter(t=>t.hp>0)
- const exposed=()=>escaped&&!remaining().length&&!unleashed
+ const exposed=()=>turretRound===2&&!remaining().length&&!unleashed
  function damage(amount,part){
  if(!part?.hp||part===target&&!exposed())return
  part.hp=Math.max(0,part.hp-amount)
  if(part.hp)return
  part.model.visible=false
+ if(part.turret&&turretRound===1&&!remaining().length){
+ turretRound=2;returning=true
+ for(const t of turrets){
+ t.max=225;t.hp=t.max;t.model.visible=true;t.reinforcement.visible=true;t.beacon.visible=false
+ }
+ wait=Math.max(wait,1.5)
+ }
  if(part===target){
  unleashed=true;castle.visible=false;chainWarning=false;arrows.count=0
  for(const c of chains)c.links.visible=c.weight.visible=c.ring.visible=false
@@ -580,7 +631,8 @@ export function citadel(scene){
  let returning,escaped,age,wait,aim=new V(),time=0
  function reset(){
  unleashed=false;dragon.reset();castle.visible=true
- for(const t of turrets){t.hp=0;t.model.visible=true}
+ turretRound=1
+ for(const t of turrets){t.max=174;t.hp=0;t.model.visible=true;t.reinforcement.visible=false;t.beacon.visible=true}
  returning=escaped=false;chainWarning=false;castle.scale.setScalar(1)
  for(const c of chains){c.cycle=-1;c.haul=false;c.links.visible=c.weight.visible=c.ring.visible=false}
  root.visible=true;castle.rotation.y=0;castle.position.set(0,368,-2830);arrows.count=age=time=0;wait=3;target.hp=0;heart.visible=false
@@ -620,7 +672,13 @@ export function citadel(scene){
  const [depth,n]=faces[0];if(!n.lengthSq())n.x=1
  p.addScaledVector(n,depth+.015)
  const into=v.dot(n)
- if(into<0){v.addScaledVector(n,-into+Math.min(12,Math.max(3,-into*.32)));bounced=true}
+ if(into<0){
+  const underside=n.y<-.5
+  const glancing=n.y===0&&-into<Math.max(11,v.length()*.46)
+  const rebound=glancing?.04:underside&&v.y>0&&-into<18?.08:.34
+  v.addScaledVector(n,-into*(1+rebound)+(glancing?0:Math.min(8,Math.max(2,-into*.19))))
+  bounced=!glancing
+ }
  }
  }
  if(age&&!unleashed&&Math.abs(p.y-castle.position.y)<81*castle.scale.x&&Math.hypot(p.x-castle.position.x,p.z-castle.position.z)<56*castle.scale.x){
@@ -654,6 +712,10 @@ export function citadel(scene){
  }
  const rate=(lead>315?0:lead>190?26:lead>50?48:65)*pull
  castle.position.z=Math.min(-180,z+dt*rate)
+ for(const c of chains)if(c.haul&&pull>0){
+ const away=c.goal.x-castle.position.x
+ castle.position.x+=T.MathUtils.clamp(away,-40,40)*dt*.12*pull
+ }
  const lane=T.MathUtils.smoothstep(z,-2730,-2540)
  castle.scale.setScalar(1-.33*lane)
  castle.position.x=T.MathUtils.damp(castle.position.x,Math.sin(age*.57)*7,2,dt)
@@ -666,7 +728,7 @@ export function citadel(scene){
  for(const t of turrets){
  t.beacon.rotation.y+=dt*2
  t.beacon.scale.setScalar(1+Math.max(0,1-wait)*.6)
- t.position.set(0,37,0);t.model.localToWorld(t.position)
+ t.position.set(0,turretRound===2?53:37,0);t.model.localToWorld(t.position)
  }
  heart.visible=exposed()
  heart.rotation.y+=dt*2;heart.getWorldPosition(target.position)
@@ -691,8 +753,25 @@ export function citadel(scene){
  }
  arrows.instanceMatrix.needsUpdate=true
  }
- return {target,root,visibility,reset,tick,solid,surface,separate,rise,height,
- get arrowCount(){return arrows.count},get returning(){return returning},get vulnerable(){return escaped},
+ function dispose(){
+ root.removeFromParent()
+ const resources=new Set()
+ root.traverse(o=>{
+ if(o.isInstancedMesh)o.dispose()
+ if(o.geometry)resources.add(o.geometry)
+ if(o.material)for(const m of [].concat(o.material)){resources.add(m);if(m.map)resources.add(m.map)}
+ })
+ for(const r of resources)r.dispose()
+ }
+ return {cloudPush:(p,v,dt)=>{
+  if(p.z> -2240)return
+  const radius=Math.hypot(p.x,p.z+2600),edge=530
+  if(radius<=edge)return
+  const strength=Math.min(1,(radius-edge)/180)
+  const inward=new V(-p.x,0,-(p.z+2600)).normalize()
+  v.addScaledVector(inward,dt*(34+105*strength))
+ },gust:delta=>unleashed?dragon.gust(delta):castle.position.add(delta),seed,dispose,target,root,visibility,reset,tick,solid,surface,separate,rise,height,
+ get turretRound(){return turretRound},get arrowCount(){return arrows.count},get returning(){return returning},get vulnerable(){return escaped},
  get progress(){return T.MathUtils.clamp((castle.position.z+2700)/2040,0,1)},
  damage,dragon,turrets,
  get parts(){return unleashed?dragon.wings.filter(w=>w.hp):exposed()?[target]:remaining()},

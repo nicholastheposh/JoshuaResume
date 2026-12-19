@@ -144,15 +144,15 @@ export function summit(zone){
  const q=a.model.position
  const x=T.MathUtils.clamp(p.x+(a.index-21)*74,-335,335)
  const z=T.MathUtils.clamp(p.z-65,-6920,-6340)
- const step=new T.Vector3(x-q.x,0,z-q.z).clampLength(0,dt*tune.guard.climb)
+ const step=new T.Vector3(x-q.x,0,z-q.z).clampLength(0,dt*(a.pace||1)*tune.guard.climb)
  const next=q.clone().add(step)
  next.y=elevation(next.x,-next.z)
  const length=next.distanceTo(q)
- if(length>dt*tune.guard.climb*1.24){
- next.lerpVectors(q,next,dt*tune.guard.climb*1.24/length)
+ if(length>dt*(a.pace||1)*tune.guard.climb*1.24){
+ next.lerpVectors(q,next,dt*(a.pace||1)*tune.guard.climb*1.24/length)
  next.y=elevation(next.x,-next.z)
  }
- if(next.distanceTo(q)<=dt*tune.guard.climb*1.27)q.copy(next)
+ if(next.distanceTo(q)<=dt*(a.pace||1)*tune.guard.climb*1.27)q.copy(next)
  a.bound=length>.01?.6*Math.abs(Math.sin(age*7+a.index)):0
  }else a.bound=0
  animateYeti(a,p,air,dt,t,shoot,hit,grab)

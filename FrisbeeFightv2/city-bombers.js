@@ -24,19 +24,28 @@ export function cityBombers(root,city,template){
   if(!active&&queue>0){
    queue--;active=true;clock=0;origin.copy(p)
    dir=velocity.z<=0?1:-1;origin.z-=dir*340
+   // Fly the open central lane. Begin above the highest lintel, then
+   // descend under the bridge line before crossing the player's path.
+   origin.x=Math.max(-6,Math.min(6,p.x))
    for(const [i,u] of units.entries()){
     u.hp=u.max=hp;u.model.visible=true;u.dropped=false
-    u.position.set(origin.x+(i-4.5)*11,Math.max(origin.y+225,city.height(origin.x,origin.z)+260),origin.z-dir*(i%2)*25)
+    u.position.set(origin.x+(i-4.5)*7,Math.max(origin.y+330,city.height(origin.x,origin.z)+455),origin.z-dir*(i%2)*25)
    }
   }
   if(active){
    clock+=dt
    for(const [i,u] of units.entries())if(u.hp>0){
     const q=u.position,old=q.clone()
-    q.z+=dir*58*dt
-    q.x=origin.x+(i-4.5)*11+Math.sin(clock*.8+i)*3
+    q.z+=dir*58*dt*(u.pace||1)
+    q.x=origin.x+(i-4.5)*7+Math.sin(clock*.8+i)*3
     const floor=city.height(q.x,q.z)+55
-    q.y=Math.max(floor,q.y+(Math.max(origin.y+42,floor)-q.y)*Math.min(1,dt*2))
+    const target=Math.max(origin.y+42,floor)
+    q.y=Math.max(floor,q.y+Math.max(-110,Math.min(110,(target-q.y)*1.8))*dt)
+    if(city.solid(q)){
+     q.y=old.y
+     if(city.solid(q)){q.z=old.z;q.y+=dt*65}
+    }
+    if(u.drift){q.x+=u.drift.x;q.y+=u.drift.y*dt;q.z+=u.drift.z*dt;u.drift.multiplyScalar(Math.exp(-dt*2))}
     while(city.solid(q))q.y+=5
     u.velocity.copy(q).sub(old).multiplyScalar(1/dt)
     u.model.rotation.y+=dt*6
@@ -58,5 +67,5 @@ export function cityBombers(root,city,template){
    }
   }
  }
- return {units,bombs,reset,trigger,tick,get active(){return active},get queued(){return queue}}
+ return {setCity:nextCity=>city=nextCity,units,bombs,reset,trigger,tick,get active(){return active},get queued(){return queue}}
 }
