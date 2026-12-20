@@ -5,7 +5,7 @@ const ship={
  shield:['Shield strength',90,5,400,1],recharge:['Shield cooldown',4,.2,12,.1,'s'],
  lifeMin:['Min rocket lifetime',4,1,20,.1,'s'],lifeMax:['Max rocket lifetime',10,1,20,.1,'s'],
  blastRadius:['Rocket blast radius',28,2,100,1,'m'],
- speed:['Missile speed',58,20,220,1,'m/s'],damage:['Missile damage',12,1,55,1],
+ speed:['Missile speed',64,20,220,1,'m/s'],damage:['Missile damage',12,1,55,1],
  reload:['Salvo reload',2.8,.4,10,.1,'s'],spacing:['Rocket interval',.09,.05,1,.01,'s'],
  salvo:['Rockets per salvo',12,1,12,1],drift:['Patrol speed',1,0,4,.05,'×']
 }
@@ -59,7 +59,7 @@ export const sheets={
  }],
  bomber:['NPCs','Bomber',{hp:['Health',80,5,500,1],speed:['Flyby speed',56,10,120,1,'m/s'],warning:['Bomber warning',2.4,1.2,5,.1,'s'],streams:['Fire trails',21,5,28,1],spread:['Fan width',1,.3,2,.05,'×'],fall:['Fall time',1.48,.5,3,.01,'s'],duration:['Burn time',3.65,1,8,.05,'s'],size:['Flame radius',1,.4,2,.05,'×'],smoke:['Smoke density',1,0,2,.05,'×'],liftRadius:['Thermal radius',43,10,100,1,'m'],thermal:['Fire updraft',145,20,220,5,'%'],fire:['Napalm damage',14,1,60,1],bomb:['Bomb damage',13,1,60,1],radius:['Blast radius',165,15,320,5,'m']}],
  pirate:['NPCs','Pirate airship',{hp:['Balloon health',56,5,500,1],...ship}],
- armored:['NPCs','Armored pirate',{...ship,hp:['Balloon health',168,5,700,1],speed:['Missile speed',78,20,260,1,'m/s'],lifeMin:['Min rocket lifetime',3,1,20,.1,'s'],lifeMax:['Max rocket lifetime',8,1,20,.1,'s'],blastRadius:['Rocket blast radius',38,2,100,1,'m'],plates:['Armor bands',8,0,11,1],pattern:['Plate layout',0,0,10,1],resist:['Plate reduction',55,0,95,1,'%']}],
+ armored:['NPCs','Armored pirate',{...ship,hp:['Balloon health',168,5,700,1],speed:['Missile speed',86,20,260,1,'m/s'],lifeMin:['Min rocket lifetime',3,1,20,.1,'s'],lifeMax:['Max rocket lifetime',8,1,20,.1,'s'],blastRadius:['Rocket blast radius',38,2,100,1,'m'],plates:['Armor bands',8,0,11,1],pattern:['Plate layout',0,0,10,1],resist:['Plate reduction',55,0,95,1,'%']}],
  drone:['NPCs','Escort drone',{hp:['Health',4,1,120,1],speed:['Chase speed',47,5,130,1,'m/s'],reload:['Burst reload',2.7,.2,6,.1,'s'],bullet:['Bullet speed',82,20,240,1,'m/s'],damage:['Bullet damage',4,1,50,1]}],
  rammer:['NPCs','Melee fighter',{
  speed:['Rush speed',67,25,120,1,'m/s'],lead:['Intercept lead',.65,0,1,.05,'×'],skill:['Duel advantage',1.12,1,1.5,.01,'×']

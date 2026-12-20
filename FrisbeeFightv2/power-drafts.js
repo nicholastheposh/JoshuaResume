@@ -114,5 +114,24 @@ export function powerDrafts(scene){
  }
  }
  function clear(){active=false;for(const m of normals)m.visible=false;for(const d of drafts)d.group.visible=false;wings.visible=false}
- return {drafts,reset,tick,draw,clear}
+ function arenaDraw(layout,air,p,time){
+  let normal=0,special=0
+  for(const d of layout){
+   const angel=d.kind==='wings',item=angel?drafts[special++]:null
+   const m=angel?item.beam:normals[normal++]
+   const group=angel?item.group:m
+   group.visible=!(angel?air.wingCD:air.draftCD)
+   if(!group.visible)continue
+   group.position.copy(d)
+   show(m,colors[d.kind],angel?70:84,angel?1.15:.78)
+   m.material.uniforms.clock.value=time
+   if(item){
+    item.jewel.material.color.setHex(colors.wings)
+    item.jewel.rotation.set(.35*Math.sin(time*2),time*1.5,.45)
+    item.jewel.position.y=Math.sin(time*2)*1.45
+   }
+  }
+  draw(air,p)
+ }
+ return {drafts,reset,tick,draw,clear,arenaDraw,wings}
 }

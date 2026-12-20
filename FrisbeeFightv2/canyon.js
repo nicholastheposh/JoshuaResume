@@ -75,14 +75,14 @@ export function boundaryWind(p,v,dt){
 }
 export const ventCenter=d=>100+172*Math.round((d-100)/172)
 export const vent=d=>d>135&&!lakeAt(d)&&Math.abs(d-ventCenter(d))<19
-export function landscape(root){
+export function landscape(root,{startAt=-400,endAt=8000}={}){
  for(const mesh of [...root.children])if(mesh.userData.land){
  root.remove(mesh);mesh.geometry.dispose();mesh.material.dispose()
  }
  if(alpine){buildRange(root,routeSeed);return}
  let seed=routeSeed
  const rand=()=>((seed=seed*16807%2147483647)/2147483647)
- for(let start=-400;start<8000;start+=400){
+ for(let start=startAt;start<endAt;start+=400){
  const shapes={}
  function add(geo,x,y,z,c){
  let a=shapes[c]??=[]

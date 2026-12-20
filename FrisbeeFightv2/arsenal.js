@@ -18,7 +18,7 @@ export class Rack{
  fire(){
  if(!this.marks.length||this.queue.length)return false
  const n=this.marks.length
- this.queue=this.marks.map((target,i)=>({target,fan:n===1?0:2*i/(n-1)-1}))
+ this.queue=this.marks.map((target,i)=>({target,slot:i,fan:n===1?0:2*i/(n-1)-1}))
  this.delay=this.progress=0;this.marks=[]
  return true
  }

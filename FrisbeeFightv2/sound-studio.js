@@ -113,6 +113,19 @@ function spatial(ctx,position){
  setTimeout(()=>{pan.disconnect();wet.disconnect();dry.disconnect();delay.disconnect();echo.disconnect()},12000)
  return pan
 }
+// Crossfade the last bars into the intro once, then loop past the blended head.
+// A single source keeps the seam sample-accurate even when the tab is throttled.
+export function loopMusic(src,buffer){
+ const n=Math.min(Math.floor(buffer.length/4),Math.round(buffer.sampleRate*1.5))
+ if(n>1)for(let ch=0;ch<buffer.numberOfChannels;ch++){
+  const data=buffer.getChannelData(ch),start=data.length-n
+  for(let i=0;i<n;i++){
+   const f=.5-.5*Math.cos(Math.PI*i/(n-1))
+   data[start+i]=data[start+i]*(1-f)+data[i]*f
+  }
+ }
+ src.buffer=buffer;src.loop=true;src.loopStart=n>1?n/buffer.sampleRate:0;src.loopEnd=buffer.duration
+}
 export function audioStudio(context){
 
  let track=null,timer=null,beat=0,generation=0,current=null,previewTrack=null
@@ -130,13 +143,13 @@ export function audioStudio(context){
  if(!bytes)return
  const buffer=await ctx.decodeAudioData(bytes.slice(0))
  if(ticket!==generation)return
- const src=ctx.createBufferSource();src.buffer=buffer;src.loop=true
+ const src=ctx.createBufferSource();loopMusic(src,buffer)
  src.connect(chain(ctx,name,musicDestination(ctx)));src.start();track=src
  }catch{}return
  }
  const melodies=[[110,164.81,220,196,130.81,196,261.63,164.81],[146.83,220,174.61,196,220,174.61,164.81,130.81],[98,146.83,196,174.61,146.83,130.81,164.81,110]]
  const notes=melodies[name==='Level 1 music'?1:name==='Level 2 music'?2:0]
- const tick=()=>{if(ctx.state==='running'){const f=notes[beat++%notes.length];play(name,f,.5,f*.998)}}
+ const tick=()=>{if(ctx.state==='running'){const f=notes[beat++%notes.length];play(name,f,.78,f*.998)}}
  tick();timer=setInterval(tick,600)
  }
  const get=(i)=>{if(!context())context() ;return context()}

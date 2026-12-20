@@ -26,7 +26,7 @@ export function compass(g,W,H,p,yaw,enemies,time){
  if(major&&Math.abs(a)<1.53){
  g.font='bold 12px monospace';g.textAlign='center'
  g.strokeStyle='#101820';g.lineWidth=3;g.fillStyle='white'
- g.strokeText(deg+'?',x,21);g.fillText(deg+'?',x,21)
+ g.strokeText(deg+'°',x,21);g.fillText(deg+'°',x,21)
  }
  }
  g.fillStyle='#ffe0a0';g.beginPath();g.moveTo(-5,-11);g.lineTo(5,-11);g.lineTo(0,-4);g.fill()

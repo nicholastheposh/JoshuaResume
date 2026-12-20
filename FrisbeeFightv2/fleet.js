@@ -6,6 +6,17 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {center,shelf,lakes,bed,wall} from './canyon.js'
 
+// Hull-local cannon mouths are shared by both gondolas and the firing code.
+const broadside=[-6,-4,-2,0],mouthX=4.04,mouthY=-12.85
+export function pirateMuzzle(ship,side,index){
+ const hull=ship.hull
+ const muzzle=new T.Vector3(side*mouthX,mouthY,broadside[index%broadside.length])
+ // Stay in flight coordinates even as the duel camera shifts the valley.
+ for(let node=hull;node&&node!==ship.group.parent;node=node.parent){
+  muzzle.multiply(node.scale).applyQuaternion(node.quaternion).add(node.position)
+ }
+ return muzzle
+}
 const brass=0xce9b4f,iron=0x253137,olive=0x49553b,canvas=0xf1dfac
 // Bake static parts into one vertex-coloured mesh per assembly.
 function model(build){
@@ -32,7 +43,7 @@ function model(build){
  mesh.castShadow=mesh.receiveShadow=true
  return mesh
 }
-function warship(carrier=false,far=false){
+export function warship(carrier=false,far=false){
  const {length:L,height:H,width}=profiles[+carrier]
  const unit=carrier?2:1.65
  return model(({box,tube,add,line})=>{
@@ -178,9 +189,9 @@ function pirate(heavy=false,far=false){
  line([s*2.88,-10.1,z-.88],[s*2.88,-8.68,z+.05],.12,gold)
  line([s*2.88,-8.68,z+.05],[s*2.88,-10.1,z+.85],.12,gold)
  }
- for(const z of [-6,-4,-2,0]){
- tube(s*3.34,-12.85,z,.27,.32,1.46,iron,[0,0,Math.PI/2])
- add(new T.TorusGeometry(.29,.063,5,12),brass,s*4.04,-12.85,z,[0,Math.PI/2,0])
+ for(const z of broadside){
+ tube(s*(mouthX-.7),mouthY,z,.27,.32,1.46,iron,[0,0,Math.PI/2])
+ add(new T.TorusGeometry(.29,.063,5,12),brass,s*mouthX,mouthY,z,[0,Math.PI/2,0])
  }
  line([s*2,-10.48,-6],[s*.18,-9.67,-13.35],.13,gold)
  }
@@ -264,7 +275,7 @@ export function fleet(root,skyScene){
  pivot.position.y=-12;hull.position.y=12;pivot.add(hull)
  group.add(bag.clone(),pivot);group.userData.balloon=bag.geometry;group.userData.heavy=heavy.gondola.geometry;group.userData.normal=gondola.geometry
  root.add(group)
- const r={group,position:group.position,origin:group.position.clone()}
+ const r={group,hull,position:group.position,origin:group.position.clone()}
  r.shield=autoShield(r);raiders.push(r)
  }
  for(let i=0;i<lakes.length;i++){

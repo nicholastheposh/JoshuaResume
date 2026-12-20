@@ -59,7 +59,8 @@ export function effects(root,scene,skyScene){
  let storm=alpine?air.weather.storm||0:T.MathUtils.smoothstep(-p.z,2800,3000)*(1-T.MathUtils.smoothstep(-p.z,3700,3900))
  scene.fog.color.setHex(0x95bcdc).lerp(new T.Color(0x506070),storm)
  skyScene.background.setHex(0xbfd6d2).lerp(new T.Color(0x47586b),storm)
- banks(alpine?-3000:-p.z,run);mist(alpine?-3000:-p.z,run);sky(run,storm);scene.fog.density=.00125+storm*.0018
+ banks(alpine?-3000:-p.z,run);mist(alpine?-3000:-p.z,run);sky(run,storm,air.city?.night);scene.fog.density=.00125+storm*.0018
+ if(air.city?.night){scene.fog.color.setHex(0x414e91);scene.fog.density=.00108}
  ribbon.forEach((strip,i)=>{
  strip.material.color.setHex(air.goldReady?i?0xffb347:0xff4939:i?0xffc653:0x79fff8)
  let attr=strip.geometry.attributes.position

@@ -1,3 +1,4 @@
+export const canopy=(r,h,y)=>mergeGeometries([0,1,2].map(n=>new T.ConeGeometry(r-n,h,6).translate(0,y+n*3,0)))
 import {batchParts} from './static-batch.js'
 import {fleetInstances} from './fleet-instances.js'
 import {fitPlates} from './plating.js'
@@ -127,7 +128,6 @@ export function mountains(root,sky,ships){
  clouds.push({point:new V(i*158+70*Math.cos(j*3.41+i),grade(j*102)+19+10*Math.sin(i*23+j),-j*102+48*Math.cos(i*21)),
  size:new V(330,38+17*Math.sin(j+i),1)})
  }
- const canopy=(r,h,y)=>mergeGeometries([0,1,2].map(n=>new T.ConeGeometry(r-n,h,6).translate(0,y+n*3,0)))
  const pine=canopy(4,10,4),snowcap=canopy(3.65,9,5)
  const distant=new T.ConeGeometry(4,16,5).translate(0,7,0)
  const frost=new T.ConeGeometry(3.65,15,5).translate(0,8,0)

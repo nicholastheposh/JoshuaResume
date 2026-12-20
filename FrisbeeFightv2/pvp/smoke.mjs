@@ -1,7 +1,7 @@
 import {spawn} from 'node:child_process'
 import {WebSocket} from 'ws'
 import assert from 'node:assert/strict'
-import {arena,spawn as place,step,DT,sweep} from './shared.js'
+import {arena,spawn as place,step,DT,sweep,VERSION} from './shared.js'
 const world=arena(42),other=arena(43)
 assert.notDeepEqual(world.grid,other.grid)
 let s=place(0,world);for(let i=0;i<120;i++)step(s,{forward:1,lift:true,yaw:0},world,DT)
@@ -15,13 +15,13 @@ try{
  async function wait(c,type){for(let i=0;i<200;i++){let m=c.messages.find(m=>m.type===type);if(m)return m;await new Promise(r=>setTimeout(r,20))}throw Error('Timeout '+type)}
  const a=client(),b=client(),c=client()
  for(const q of [a,b,c])await new Promise(r=>q.ws.once('open',r))
- const send=(q,m)=>q.ws.send(JSON.stringify(m))
- send(a,{type:'create',name:'A'});let first=await wait(a,'joined')
+ const send=(q,m)=>q.ws.send(JSON.stringify({...m,version:VERSION}))
+ send(a,{type:'create',name:'A',map:'city'});let first=await wait(a,'joined')
  send(b,{type:'join',code:first.code,name:'B'});await wait(b,'joined')
  send(c,{type:'create',mode:'elimination'});let second=await wait(c,'joined');assert.notEqual(first.code,second.code)
  send(a,{type:'ready',ready:true});send(b,{type:'ready',ready:true})
  await new Promise(r=>setTimeout(r,80));send(a,{type:'start'})
- await wait(a,'start');await wait(b,'start');await wait(a,'snapshot')
+ assert.equal((await wait(a,'start')).map,'city');assert.equal((await wait(b,'start')).map,'city');await wait(a,'snapshot')
  assert.ok(!c.messages.some(m=>m.type==='start'))
  console.log('Arena, sweep, isolated rooms and two-client match passed')
 }finally{for(const ws of sockets)ws.close();server.kill()}

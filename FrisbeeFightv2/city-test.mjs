@@ -157,6 +157,33 @@ try{
  if(!early)throw Error('held fire while turning')
  for(let i=0;i<110;i++)pirateFire(1/120)
  if(shots.filter(b=>b.jink).length<=early||Math.abs(Math.abs(ship.group.rotation.y)-8*Math.PI/180*160/120)>.001)throw Error('moving broadside')
+ // Verify the entire salvo against the moving model, including an
+ // oversized custom salvo and both layouts of the suspended gondola.
+ for(const heavy of [false,true])for(const side of [-1,1]){
+  reset();mountainside.setup(heavy);setAlpine(heavy)
+  const r=ships.raiders[0],cfg=pirateStats(),old=cfg.salvo
+  try{
+   cfg.salvo=heavy?25:12
+   r.close=true;r.alert=2;r.provoked=6;r.delay=0
+   r.group.rotation.y=.41
+   let n=0,high=-1,low=1
+   for(let k=0;k<550&&n<cfg.salvo;k++){
+    ships.tick(1/120,()=>{})
+    p.set(side*150,13,-46).applyQuaternion(r.group.quaternion).add(r.position)
+    const prev=shots.length
+    pirateFire(1/120)
+    const shot=shots.slice(prev).find(b=>b.source===r)
+    if(!shot)continue
+    const q=r.hull.worldToLocal(shot.m.position.clone())
+    if(q.distanceTo(new T.Vector3(side*4.04,-12.85,-6+2*(n%4)))>.0001)throw Error('missed cannon '+[heavy,side,n,q.toArray()])
+    if(shot.history[0].distanceTo(shot.m.position)>.0001)throw Error('trail origin')
+    const dir=shot.v.clone().applyQuaternion(r.group.quaternion.clone().invert())
+    if(dir.x*side<=0)throw Error('inward launch')
+    high=Math.max(high,dir.y);low=Math.min(low,dir.y);n++
+   }
+   if(n!==cfg.salvo||r.volley!==0||high-low<1.28)throw Error('incomplete fan '+[n,high,low])
+  }finally{cfg.salvo=old;setAlpine(false);mountainside.setup(false)}
+ }
  start()
  }
  window.checkSkip=()=>{
@@ -220,7 +247,7 @@ try{
  stormQueue=[]
  activatePower('wings');let y=p.y;air.pitch=.7
  for(let i=0;i<120;i++)air.step(p,{},1/120,0,0,0)
- check(air.wings>4.9&&p.y>y+40&&!air.down,'wing flight')
+ check(Math.abs(air.wings-2.6)<.001&&p.y>y+40&&!air.down,'wing flight')
  restartLevel();p.set(52,50,-195);air.v.set(60,0,0)
  for(let i=0;i<6;i++)air.step(p,{},1/120,0,25,0)
  check(!city.solid(p)&&air.v.x<=0,'city bounce '+p.toArray())

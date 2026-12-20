@@ -62,14 +62,16 @@ export function projectile(type,origin){
 export function shotRenderer(scene){
  const glow={geometry:new T.PlaneGeometry(),material:new T.MeshBasicMaterial({
  map:halo,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})}
+ const instances=new Map()
  const pos=new T.Vector3(),size=new T.Vector3(),matrix=new T.Matrix4(),bound=new T.Sphere()
  function prepare(part,count){
- let mesh=part.mesh
+ let mesh=instances.get(part)
  if(mesh&&mesh.instanceMatrix.count<count){
  scene.remove(mesh);mesh.dispose();mesh=null
  }
  if(!mesh&&count){
- mesh=part.mesh=new T.InstancedMesh(part.geometry,part.material,Math.max(16,T.MathUtils.ceilPowerOfTwo(count)))
+ mesh=new T.InstancedMesh(part.geometry,part.material,Math.max(16,T.MathUtils.ceilPowerOfTwo(count)))
+ instances.set(part,mesh)
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
  scene.add(mesh)
  }

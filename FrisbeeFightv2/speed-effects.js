@@ -1,3 +1,4 @@
+import {nightClouds} from './night-clouds.js'
 import * as T from 'three'
 
 // The depth buffer reconstructs scenery motion. Moving meshes write their own
@@ -12,7 +13,9 @@ export function speedEffects(renderer){
  const objects=new T.Scene(),history=new WeakMap()
  objects.background=new T.Color(0)
  const vp=new T.Matrix4(),prev=new T.Matrix4(),size=new T.Vector2()
+ let clouds,patrol,elapsed
  const uniforms={
+ haze:{value:null},gothic:{value:false},nearZ:{value:0},
  frame:{value:color.texture},depthMap:{value:color.depthTexture},velocity:{value:motion.texture},
  transform:{value:new T.Matrix4()},amount:{value:0},rush:{value:0},split:{value:0},
  resolution:{value:size},origin:{value:new T.Vector2()}
@@ -45,7 +48,9 @@ export function speedEffects(renderer){
  void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
  fragmentShader:`
  varying vec2 coord;
- uniform sampler2D frame,velocity,depthMap;
+ uniform sampler2D frame,velocity,depthMap,haze;
+ uniform bool gothic;
+ uniform float nearZ;
  uniform mat4 transform;
  uniform vec2 resolution,origin;
  uniform float amount,rush,split;
@@ -78,13 +83,29 @@ export function speedEffects(renderer){
      rgb.r=mix(rgb.r,texture2D(frame,uv+offset).r,.54*mask);
      rgb.b=mix(rgb.b,texture2D(frame,uv-offset).b,.54*mask);
    }
+   if(gothic){
+    vec4 mist=texture2D(haze,uv);
+    float dist=nearZ/max(1.-z,.000001);
+    rgb+=mask*smoothstep(7.,52.,dist)*(mist.rgb-rgb*mist.a);
+    // Amber light from the surrounding stained glass spills onto the stone.
+    vec3 glow=vec3(0.);
+    for(int k=0;k<8;k++){
+     float a=float(k)*2.39996;
+     vec3 l=texture2D(frame,uv+vec2(cos(a),sin(a))*(2.+float(k)*1.6)/resolution).rgb;
+     glow+=max(vec3(0.),l-.82);
+    }
+    rgb+=glow*vec3(.019,.027,.015)*mask;
+   }
    gl_FragColor=vec4(rgb*(1.-rush*edge*edge*.47*mask),1.);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
  }`})
  screen.add(new T.Mesh(new T.PlaneGeometry(2,2),shader))
  let frame=0,active=false,boost=0,flow=0,clock=0,lastFlight
- function begin(cam,air,options,dt,turbo,flight,chaseShot){
+ function begin(cam,air,options,dt,turbo,flight,chaseShot,watch=null){
+ patrol=flight&&watch;elapsed=dt
+ uniforms.gothic.value=!!patrol
+ uniforms.nearZ.value=cam.near
  if(air!==lastFlight){lastFlight=air;active=false;boost=0}
  const speed=chaseShot?chaseShot.rate:air.v.length()
  flow=flight?T.MathUtils.smoothstep(speed,24,76):0
@@ -94,7 +115,7 @@ export function speedEffects(renderer){
  const dir=(chaseShot?.v||air.v).clone().normalize().applyQuaternion(cam.quaternion.clone().invert())
  uniforms.origin.value.set(.5+dir.x*.24,.5+dir.y*.24)
  const enabled=flight&&strength>.012&&(options.blur||options.radial||boost>.01&&options.fringe)
- if(!enabled){active=false;return}
+ if(!enabled&&!patrol){active=false;return}
  renderer.getDrawingBufferSize(size)
  if(size.x!==color.width||size.y!==color.height){
  color.setSize(size.x,size.y);motion.setSize(size.x,size.y);active=false
@@ -138,6 +159,11 @@ export function speedEffects(renderer){
  })
  }
  renderer.setRenderTarget(motion);renderer.clear();renderer.render(objects,cam)
+ if(patrol){
+  clouds??=nightClouds(renderer,color.depthTexture)
+  clouds.draw(cam,patrol,size,elapsed)
+  uniforms.haze.value=clouds.texture
+ }
  renderer.setRenderTarget(null);renderer.clear();renderer.render(screen,camera)
  prev.copy(vp)
  }

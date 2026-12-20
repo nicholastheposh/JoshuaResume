@@ -5,9 +5,9 @@ const up=new Vector3(0,1,0)
 export function grindLaunchPower(air){
  const v=air.v,speed=v.length()
  const angle=clamp(Math.asin(clamp(v.y/Math.max(speed,.1),-1,1)),0,Math.PI/6)
- return tune.terrain.jump*(22+angle*39+Math.min(speed,70)*.13+Math.min(air.chain,2.2)*8)
+ return (air.settings??tune).terrain.jump*(22+angle*39+Math.min(speed,70)*.13+Math.min(air.chain,2.2)*8)
 }
-export const goldenGrindReady=air=>!!air.goldReady&&air.goldElapsed<=tune.terrain.goldWindow
+export const goldenGrindReady=air=>!!air.goldReady&&air.goldElapsed<=(air.settings??tune).terrain.goldWindow
 export function wallContact(air,n,gap,k,dt,canRide=true){
  const v=air.v,speed=v.length(),into=-v.dot(n),last=air.grip
  const corner=last&&air.face&&air.face.dot(n)<.88
@@ -58,17 +58,17 @@ export function wallContact(air,n,gap,k,dt,canRide=true){
  const target=damp(inclination,requested+(pitch>=0?Math.max(0,.09-pitch):0),7,dt)
  const angle=k.w&&pitch<-.05?target:Math.max(0,target)
  const turnSpeed=Math.hypot(along,v.dot(climb))
- const rate=excess>0?-Math.min(32,excess*60):tune.terrain.accel
- let next=clamp(Math.max(turnSpeed,.84*speed)+rate*dt,air.down?16:8,Math.max(tune.terrain.max,turnSpeed))
+ const rate=excess>0?-Math.min(32,excess*60):(air.settings??tune).terrain.accel
+ let next=clamp(Math.max(turnSpeed,.84*speed)+rate*dt,air.down?16:8,Math.max((air.settings??tune).terrain.max,turnSpeed))
  if(!last){air.goldReady=false;air.goldElapsed=0;air.goldSpent=false}
- if(!air.goldSpent&&next>=tune.terrain.goldSpeed){
+ if(!air.goldSpent&&next>=(air.settings??tune).terrain.goldSpeed){
  if(!air.goldReady){air.goldReady=true;air.goldElapsed=0;result.gold=true}
  else air.goldElapsed+=dt
- if(air.goldElapsed>tune.terrain.goldWindow){air.goldReady=false;air.goldSpent=true}
+ if(air.goldElapsed>(air.settings??tune).terrain.goldWindow){air.goldReady=false;air.goldSpent=true}
  }
  if(air.goldSpent){
  air.goldElapsed+=dt
- next=Math.max(8,Math.min(next,turnSpeed-tune.terrain.goldDrag*dt))
+ next=Math.max(8,Math.min(next,turnSpeed-(air.settings??tune).terrain.goldDrag*dt))
  }
  v.copy(flat).multiplyScalar(Math.cos(angle)*next).addScaledVector(climb,Math.sin(angle)*next)
  air.face=n.clone();air.grip=n.x<0?1:-1

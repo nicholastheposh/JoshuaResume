@@ -159,13 +159,13 @@ export function buildRange(root,seed){
  }
 }
 export const valleyFloor=(x,d,n=slope(x,d),ground=elevation(x,d))=>n.y>.84&&ground-grade(d)<37
-export function rideSlope(air,p,k,dt){
- const d=-p.z,ground=elevation(p.x,d),gap=p.y-ground
- const n=slope(p.x,d),v=air.v,was=air.grip
+export function rideSlope(air,p,k,dt,arena=null){
+ const d=-p.z,ground=arena?arena.height(p.x,p.z):elevation(p.x,d),gap=p.y-ground
+ const n=arena?arena.normal(p.x,p.z):slope(p.x,d),v=air.v,was=air.grip
  air.cool=Math.max(0,air.cool-dt)
- if(Math.abs(p.x)>1050)v.x-=Math.sign(p.x)*dt*(Math.abs(p.x)-1050)*.9
+ if(!arena&&Math.abs(p.x)>1050)v.x-=Math.sign(p.x)*dt*(Math.abs(p.x)-1050)*.9
  // Only the floor of the valley can spend a tank or end the run.
- const floor=valleyFloor(p.x,d,n,ground)
+ const floor=arena?n.y>.84&&ground-(arena.valley?.(p.x,p.z)??0)<37:valleyFloor(p.x,d,n,ground)
  let contact={exit:!!was}
  if(floor){
  air.grip=air.chain=0;air.face=null
@@ -174,7 +174,7 @@ export function rideSlope(air,p,k,dt){
  contact=wallContact(air,n,space,k,dt,n.y<.94)
  if(space<.83){
  p.addScaledVector(n,.84-space)
- p.y=Math.max(p.y,elevation(p.x,-p.z)+.45)
+ p.y=Math.max(p.y,(arena?arena.height(p.x,p.z):elevation(p.x,-p.z))+.45)
  }
  }
  air.bank=T.MathUtils.damp(air.bank,air.grip?air.grip*.95:clamp(-v.dot(air.right)*.03,-.85,.85),6,dt)
