@@ -7,7 +7,8 @@ useHead({
 })
 
 const baseURL = useRuntimeConfig().app.baseURL.replace(/\/?$/, '/')
-const gameURL = `${baseURL}games/disc-raider/Play.html`
+const gameVersion = 'combined-20261220'
+const gameURL = `${baseURL}games/disc-raider/Play.html?v=${gameVersion}`
 const gameFrame = ref<HTMLIFrameElement | null>(null)
 const fullscreenError = ref('')
 
