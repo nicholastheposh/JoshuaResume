@@ -44,7 +44,8 @@ async function enterFullscreen() {
         <button type="button" class="rounded-2xl bg-pink-500 px-6 py-3 font-semibold text-slate-950 shadow-xl shadow-pink-500/20 transition hover:bg-pink-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pink-300" @click="enterFullscreen">
           Play fullscreen
         </button>
-      </header>
+        <a data-disc-raider-top-link="true" :href="gameURL" target="_blank" rel="noopener" class="font-semibold text-pink-300 underline decoration-pink-500/50 underline-offset-4 hover:text-pink-100">Open game in a new tab</a>
+</header>
 
       <p v-if="fullscreenError" role="alert" class="mt-5 text-sm text-pink-200">{{ fullscreenError }}</p>
 
