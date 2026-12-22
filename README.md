@@ -87,8 +87,9 @@ provider; building locally does not deploy the site.
 
 The site serves the self-contained game bundle from
 `public/games/disc-raider/Play.html`, so no local drive or game build is needed
-on the hosting provider. After changing the game, run `npm run build` in
-`FrisbeeFightv2` and copy the resulting `Play.html` to that public directory.
+on the hosting provider. After changing the game, run `npm run build` in the
+latest game workspace (`../DiscRaider-Latest`) and copy the resulting
+`Play.html` to that public directory.
 Commit the updated public bundle with the site changes. The game page uses Nuxt's
 configured base URL, including when generating for a GitHub Pages project path
 (set `NUXT_APP_BASE_URL` to that path, such as `/repository-name/`, at build
