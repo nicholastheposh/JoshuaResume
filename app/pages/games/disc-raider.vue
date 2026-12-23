@@ -44,7 +44,7 @@ async function enterFullscreen() {
         <button type="button" class="rounded-2xl bg-pink-500 px-6 py-3 font-semibold text-slate-950 shadow-xl shadow-pink-500/20 transition hover:bg-pink-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pink-300" @click="enterFullscreen">
           Play fullscreen
         </button>
-        <a data-disc-raider-top-link="true" :href="gameURL" target="_blank" rel="noopener" class="font-semibold text-pink-300 underline decoration-pink-500/50 underline-offset-4 hover:text-pink-100">Open game in a new tab</a>
+        <a data-disc-raider-top-link="true" :href="gameURL" target="_blank" rel="noopener" class="font-semibold text-pink-300 underline decoration-pink-500/50 underline-offset-4 hover:text-pink-100">Open game in a new tab (recommended for mobile)</a>
 </header>
 
       <p v-if="fullscreenError" role="alert" class="mt-5 text-sm text-pink-200">{{ fullscreenError }}</p>
@@ -55,7 +55,7 @@ async function enterFullscreen() {
 
       <div class="mt-6 flex flex-wrap items-start justify-between gap-4 text-sm leading-6 text-slate-300">
         <p>Play with a keyboard and mouse or an Xbox controller. Press Esc or Menu for the in-game controls and pause menu.</p>
-        <a :href="gameURL" target="_blank" rel="noopener" class="font-semibold text-pink-300 underline decoration-pink-500/50 underline-offset-4 hover:text-pink-100">Open game in a new tab</a>
+        <a :href="gameURL" target="_blank" rel="noopener" class="font-semibold text-pink-300 underline decoration-pink-500/50 underline-offset-4 hover:text-pink-100">Open game in a new tab (recommended for mobile)</a>
       </div>
     </main>
   </div>
